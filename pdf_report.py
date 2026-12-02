@@ -99,7 +99,7 @@ def generate_xai_pdf(
         leftMargin=16 * mm,
         topMargin=14 * mm,
         bottomMargin=15 * mm,
-        title=f"ParkinsLens XAI 판독 결과 - {patient_id}",
+        title=f"ParkinsLens XAI Reading Result - {patient_id}",
         author="ParkinsLens",
     )
     styles = getSampleStyleSheet()
@@ -139,7 +139,7 @@ def generate_xai_pdf(
 
     logo = Image(io.BytesIO(_image_bytes(assets_dir / "logo.png")), width=31 * mm, height=31 * mm)
     header = Table(
-        [[Paragraph("<b>ParkinsLens XAI</b><br/><font size='13'>분석 보고서</font>", title), logo]],
+        [[Paragraph("<b>ParkinsLens XAI</b><br/><font size='13'>Analysis Report</font>", title), logo]],
         colWidths=[145 * mm, 31 * mm],
         rowHeights=[35 * mm],
     )
@@ -157,10 +157,10 @@ def generate_xai_pdf(
 
     patient_table = Table(
         [
-            [Paragraph("<b>환자 ID</b>", normal), Paragraph(patient_id, normal)],
-            [Paragraph("<b>검사일</b>", normal), Paragraph(exam_date, normal)],
-            [Paragraph("<b>검사 유형</b>", normal), Paragraph("T2 MRI", normal)],
-            [Paragraph("<b>판독 상태</b>", normal), Paragraph("<font color='#076DDE'><b>자동 생성 완료</b></font>", normal)],
+            [Paragraph("<b>Patient ID</b>", normal), Paragraph(patient_id, normal)],
+            [Paragraph("<b>Exam Date</b>", normal), Paragraph(exam_date, normal)],
+            [Paragraph("<b>Exam Type</b>", normal), Paragraph("T2 MRI", normal)],
+            [Paragraph("<b>Reading Status</b>", normal), Paragraph("<font color='#076DDE'><b>Auto-generated</b></font>", normal)],
         ],
         colWidths=[34 * mm, 54 * mm],
     )
@@ -176,44 +176,49 @@ def generate_xai_pdf(
         )
     )
     full_pipeline = prep.get("pipeline_mode") == "local_full"
-    pipeline_name = "BRAINTENSOR ref21order_v1" if full_pipeline else "ParkinsLens 배포용 전처리"
+    pipeline_name = "BRAINTENSOR ref21order_v1" if full_pipeline else "ParkinsLens deployment preprocessing"
     if model_connected and is_ensemble:
         summary_text = (
-            "본 보고서는 전처리 결과와 4개 모델 앙상블(3D-CNN Variant3 + 3D-ResNet + CCA + WOA)의 "
-            "추론 결과를 바탕으로 자동 생성되었습니다. WOA 특징선택 적용 후 정확도가 CCA 단독보다 낮아진 것으로 "
-            "실측 확인됐고, 논문 재현 목표 정확도(93.41%)에도 아직 못 미치는 연구 프로토타입으로, "
-            "최종 판독과 진단은 담당 전문의의 임상적 판단을 우선합니다."
+            "This report was automatically generated from the preprocessing result and "
+            "the inference result of a 4-model ensemble (3D-CNN Variant3 + 3D-ResNet + CCA + WOA). "
+            "Measurements confirmed that accuracy after applying WOA feature selection dropped below "
+            "CCA alone, and this is a research prototype that still falls short of the paper's "
+            "reproduction target accuracy (93.41%); final reading and diagnosis defer to the "
+            "attending specialist's clinical judgment."
         )
-        model_line = "<b>모델</b>　3D-CNN(Variant3) + 3D-ResNet + CCA + WOA + M3d-CAM"
-        status_line = "<b>현재 상태</b>　모델 연결됨 · 4개 모델 앙상블 추론 결과"
+        model_line = "<b>Model</b>　3D-CNN(Variant3) + 3D-ResNet + CCA + WOA + M3d-CAM"
+        status_line = "<b>Current Status</b>　Model connected · 4-model ensemble inference result"
     elif model_connected:
         summary_text = (
-            "본 보고서는 전처리 결과와 실제 학습된 모델(Variant3)의 추론 결과를 바탕으로 자동 생성되었습니다. "
-            "논문 재현 목표 정확도(93.41%)에 아직 못 미치는 연구 프로토타입으로, "
-            "최종 판독과 진단은 담당 전문의의 임상적 판단을 우선합니다."
+            "This report was automatically generated from the preprocessing result and the "
+            "inference result of an actually trained model (Variant3). This is a research "
+            "prototype that still falls short of the paper's reproduction target accuracy "
+            "(93.41%); final reading and diagnosis defer to the attending specialist's "
+            "clinical judgment."
         )
-        model_line = "<b>모델</b>　3D-CNN(Variant3) + M3d-CAM"
-        status_line = "<b>현재 상태</b>　모델 연결됨 · 실제 추론 결과"
+        model_line = "<b>Model</b>　3D-CNN(Variant3) + M3d-CAM"
+        status_line = "<b>Current Status</b>　Model connected · real inference result"
     else:
         summary_text = (
-            "본 보고서는 전처리 결과와 현재 시연용 AI 결과를 바탕으로 자동 생성되었습니다. "
-            "최종 판독과 진단은 담당 전문의의 임상적 판단을 우선합니다."
+            "This report was automatically generated from the preprocessing result and the "
+            "current demo AI result. Final reading and diagnosis defer to the attending "
+            "specialist's clinical judgment."
         )
-        model_line = "<b>예정 모델</b>　3D-CNN + 3D-ResNet / 다중 시점 어텐션"
-        status_line = "<b>현재 상태</b>　모델 연결 전 시연용 결과"
+        model_line = "<b>Planned model</b>　3D-CNN + 3D-ResNet / multi-view attention"
+        status_line = "<b>Current Status</b>　Demo result, model not yet connected"
     model_info = [
-        Paragraph("<b>AI 보조 판독 요약</b>", section),
+        Paragraph("<b>AI-Assisted Reading Summary</b>", section),
         Paragraph(summary_text, normal),
         Spacer(1, 3 * mm),
-        Paragraph(f"<b>전처리</b>　{pipeline_name}", normal),
-        Paragraph(f"<b>실행 ID</b>　{prep.get('run_id', '세션 전용')}", small),
+        Paragraph(f"<b>Preprocessing</b>　{pipeline_name}", normal),
+        Paragraph(f"<b>Run ID</b>　{prep.get('run_id', 'Session-only')}", small),
         Paragraph(model_line, normal),
         Paragraph(status_line, normal),
     ]
     top = Table(
         [
             [
-                [Paragraph("<b>환자 정보</b>", section), patient_table],
+                [Paragraph("<b>Patient Info</b>", section), patient_table],
                 model_info,
             ]
         ],
@@ -242,11 +247,12 @@ def generate_xai_pdf(
         kind="proportional",
     )
     heatmap_caption = (
-        "Min-Max 정규화 후·리사이즈 전 영상 위 흑질 ROI 내부 M3d-CAM" if model_connected else "AI 분석 결과 (시연용 히트맵)"
+        "M3d-CAM within the substantia nigra ROI, overlaid on the image after Min-Max normalization and before resizing"
+        if model_connected else "AI Analysis Result (demo heatmap)"
     )
     image_table = Table(
         [
-            [Paragraph("<b>원본 MRI (T2)</b>", center), Paragraph(f"<b>{heatmap_caption}</b>", center)],
+            [Paragraph("<b>Original MRI (T2)</b>", center), Paragraph(f"<b>{heatmap_caption}</b>", center)],
             [original, heatmap],
         ],
         colWidths=[88 * mm, 88 * mm],
@@ -270,20 +276,20 @@ def generate_xai_pdf(
         Spacer(1, 5 * mm),
         top,
         Spacer(1, 5 * mm),
-        Paragraph("<b>XAI 시각화</b>　<font size='9'>(M3d-CAM)</font>", section),
+        Paragraph("<b>XAI Visualization</b>　<font size='9'>(M3d-CAM)</font>", section),
         image_table,
         PageBreak(),
-        Paragraph("<b>AI 진단 확률 요약</b>", section),
-        ProbabilityBar("정상", result.normal, colors.HexColor("#1556C0")),
-        ProbabilityBar("전구기", result.prodromal, colors.HexColor("#FF8C00")),
-        ProbabilityBar("파킨슨병 의심", result.pd, colors.HexColor("#E91D2B")),
+        Paragraph("<b>AI Diagnosis Probability Summary</b>", section),
+        ProbabilityBar("Control", result.normal, colors.HexColor("#1556C0")),
+        ProbabilityBar("Prodromal", result.prodromal, colors.HexColor("#FF8C00")),
+        ProbabilityBar("PD", result.pd, colors.HexColor("#E91D2B")),
         Spacer(1, 7 * mm),
-        Paragraph("<b>핵심 판독 요약</b>", section),
+        Paragraph("<b>Key Reading Summary</b>", section),
         Table(
             [
                 [Paragraph("1", center), Paragraph(result.finding, normal)],
-                [Paragraph("2", center), Paragraph(f"파킨슨병 의심 확률이 {result.pd}%로 분석되었습니다.", normal)],
-                [Paragraph("3", center), Paragraph("임상 증상 및 추가 검사와 종합하여 전문의가 최종 판단해야 합니다.", normal)],
+                [Paragraph("2", center), Paragraph(f"The probability of Parkinson's disease was analyzed at {result.pd}%.", normal)],
+                [Paragraph("3", center), Paragraph("A specialist should make the final judgment, taking clinical symptoms and additional tests into account.", normal)],
             ],
             colWidths=[12 * mm, 164 * mm],
             style=[
@@ -296,13 +302,13 @@ def generate_xai_pdf(
             ],
         ),
         Spacer(1, 8 * mm),
-        Paragraph("<b>판단 근거</b>", section),
+        Paragraph("<b>Basis for Judgment</b>", section),
         Paragraph(result.rationale, normal),
         Spacer(1, 10 * mm),
         Table(
             [
-                [Paragraph(f"<b>생성일시</b>　{generated_at}", normal), Paragraph("담당 전문의 서명　________________", right)],
-                [Paragraph(f"ParkinsLens v{app_version}", small), Paragraph("AI 보조 결과 - 임상 진단용 아님", right)],
+                [Paragraph(f"<b>Generated at</b>　{generated_at}", normal), Paragraph("Attending physician's signature　________________", right)],
+                [Paragraph(f"ParkinsLens v{app_version}", small), Paragraph("AI-assisted result - not for clinical diagnosis", right)],
             ],
             colWidths=[88 * mm, 88 * mm],
             style=[

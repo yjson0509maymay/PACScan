@@ -1,20 +1,24 @@
-"""Streamlit Cloud용 자체완결 모델 추론 - BRAINTENSOR 저장소 없이도 동작.
+"""Self-contained model inference for Streamlit Cloud - works without the BRAINTENSOR repo.
 
-[2026-07-27 추가] model_inference.py는 옆(또는 상위) 폴더의 BRAINTENSOR 체크아웃을
-찾아 09_Service/inference.py를 그대로 재사용하는 방식인데, Streamlit Community
-Cloud에는 PACScan 저장소만 배포되고 BRAINTENSOR 자체가 없음(체크포인트도, 모델
-클래스 정의도 없음). 그래서 이 파일은:
-  1. CNN3D_Variant3 클래스 정의를 그대로 옮겨옴(BRAINTENSOR의
-     02_Model_Definition/ablation_models.py와 동일 - 코드 복제지만, Cloud에는
-     BRAINTENSOR 자체가 없어 재사용이 원천적으로 불가능하므로 불가피한 예외).
-  2. Grad-CAM(GradCAM3D, 09_Service/gradcam3d.py의 CNN3D_Variant3 대상 부분만)도 함께 옮김.
-  3. 체크포인트(148MB, GitHub 100MB 제한 초과)는 Hugging Face Hub에서 실행 시점에
-     다운로드(huggingface_hub 캐시로 재실행시 재다운로드 없음).
-     저장소: yjson0509maymay/braintensor-variant3 (공개)
+[Added 2026-07-27] model_inference.py looks for a BRAINTENSOR checkout in a
+sibling (or parent) folder and reuses 09_Service/inference.py directly, but
+Streamlit Community Cloud only deploys the PACScan repo and BRAINTENSOR itself
+isn't there (no checkpoints, no model class definitions either). So this file:
+  1. Copies the CNN3D_Variant3 class definition directly (identical to
+     BRAINTENSOR's 02_Model_Definition/ablation_models.py - code duplication,
+     but an unavoidable exception since BRAINTENSOR itself isn't available on
+     Cloud, making reuse fundamentally impossible).
+  2. Also ports Grad-CAM (GradCAM3D, just the CNN3D_Variant3-targeting part of
+     09_Service/gradcam3d.py).
+  3. The checkpoint (148MB, over GitHub's 100MB limit) is downloaded from the
+     Hugging Face Hub at runtime (no re-download on re-run thanks to the
+     huggingface_hub cache).
+     Repo: yjson0509maymay/braintensor-variant3 (public)
 
-model_inference.py의 run_model_inference()가 로컬 BRAINTENSOR 탐색에 실패하면
-이 모듈로 자동 폴백함 - app.py는 항상 model_inference.run_model_inference()만
-호출하면 되고, 로컬/Cloud 어느 쪽인지는 신경 쓸 필요 없음.
+If model_inference.py's run_model_inference() fails to find a local
+BRAINTENSOR checkout, it automatically falls back to this module - app.py only
+ever needs to call model_inference.run_model_inference(), and never needs to
+care whether it's running locally or on Cloud.
 """
 
 from __future__ import annotations
@@ -39,27 +43,27 @@ from xai_rendering import (
 
 HF_REPO_ID = "yjson0509maymay/braintensor-variant3"
 HF_CHECKPOINT_FILENAME = "ablation_variant3_20260726_035445_acc50.0.pt"
-# [2026-07-28 추가] 4개 모델 앙상블(CNN+ResNet+CCA(동료 J)+WOA)용 - 같은 HF Hub
-# 저장소에 함께 업로드.
+# [Added 2026-07-28] For the 4-model ensemble (CNN+ResNet+CCA(colleague J's)+WOA) -
+# uploaded together to the same HF Hub repo.
 HF_RESNET_CHECKPOINT_FILENAME = "resnet3d_20260722_170643_acc54.3.pt"
 HF_ENSEMBLE_CCA_FILENAME = "ensemble_J_cca_transformer.joblib"
 HF_ENSEMBLE_MASK_FILENAME = "ensemble_J_woa_mask.npy"
 HF_ENSEMBLE_CLASSIFIER_FILENAME = "ensemble_J_final_classifier.joblib"
 
-CLASS_LABEL_KR = {"Control": "정상", "Prodromal": "전구기", "PD": "파킨슨병 의심"}
+CLASS_LABEL_KR = {"Control": "Normal", "Prodromal": "Prodromal", "PD": "Suspected Parkinson's Disease"}
 CLASS_NAMES = ["Control", "Prodromal", "PD"]
 
 FINDING_TEMPLATES = {
-    "Control": "양측 흑질(Substantia Nigra) 영역을 포함한 기저핵 구조에서 뚜렷한 이상 소견이 관찰되지 않습니다.",
-    "Prodromal": "흑질 및 인접 기저핵 영역에서 경미한 신호 변화가 관찰되며, 전구기 파킨슨병 가능성을 배제할 수 없습니다.",
-    "PD": "양측 흑질(Substantia Nigra) 영역에서 유의미한 부피 감소 및 신호 변화 소견이 관찰됩니다.",
+    "Control": "No definite abnormal findings are observed in the basal ganglia structures, including the bilateral substantia nigra.",
+    "Prodromal": "Mild signal changes are observed in the substantia nigra and adjacent basal ganglia regions, and the possibility of prodromal Parkinson's disease cannot be excluded.",
+    "PD": "Significant volume loss and signal change findings are observed in the bilateral substantia nigra region.",
 }
 
 
 # ============================================================
-# CNN3D_Variant3 - BRAINTENSOR의 02_Model_Definition/ablation_models.py와 동일
-# (Table3 Study2 그리드서치 확정 구성 - Pooling=Average, Flatten=Global max,
-# FC-1/FC-2 병렬 분기, 24-layer)
+# CNN3D_Variant3 - identical to BRAINTENSOR's 02_Model_Definition/ablation_models.py
+# (Table3 Study2 grid-search-confirmed configuration - Pooling=Average,
+# Flatten=Global max, FC-1/FC-2 parallel branches, 24-layer)
 # ============================================================
 class CNN3D_Variant3(nn.Module):
     def __init__(self, num_classes=3, in_channels=1, input_size=56):
@@ -125,10 +129,10 @@ class CNN3D_Variant3(nn.Module):
 
 
 # ============================================================
-# ResNet3D - BRAINTENSOR의 02_Model_Definition/final_resnet.py와 동일(Model-2,
-# Figure3 사양, 15-layer). [2026-07-28 추가] 4개 모델(CNN+ResNet+CCA+WOA) 앙상블을
-# Cloud에서도 쓰기 위해 이식(체크포인트 resnet3d_20260722_170643_acc54.3.pt도
-# Hugging Face Hub에 함께 업로드).
+# ResNet3D - identical to BRAINTENSOR's 02_Model_Definition/final_resnet.py
+# (Model-2, Figure3 spec, 15-layer). [Added 2026-07-28] Ported so the 4-model
+# ensemble (CNN+ResNet+CCA+WOA) can also be used on Cloud (the checkpoint
+# resnet3d_20260722_170643_acc54.3.pt is also uploaded to the Hugging Face Hub).
 # ============================================================
 class ResidualUnit3D(nn.Module):
     def __init__(self, in_ch, out_ch, stride=1):
@@ -209,20 +213,23 @@ class ResNet3D(nn.Module):
 
 
 # ============================================================
-# CCA - 동료 J의 IndependentPCARCCA 구현. cca_ridge_J.py(이 저장소 내 별도 파일,
-# 04_Feature_Engineering/cca_ridge_J.py와 동일 내용)에서 그대로 import.
-# [중요] 클래스를 여기 인라인으로 재정의하지 않고 반드시 "import"해야 함 - joblib/
-# pickle은 클래스를 모듈 경로(예: cca_ridge_J.IndependentPCARCCA)로 참조하므로,
-# 저장된 CCA 변환기를 역직렬화하려면 실행 환경에 "cca_ridge_J"라는 이름의 모듈이
-# 그대로 있어야 함(클래스 코드만 복사해서 cloud_model 안에 두면 모듈 경로가 달라져
-# 역직렬화가 실패함).
+# CCA - colleague J's IndependentPCARCCA implementation. Imported directly
+# from cca_ridge_J.py (a separate file in this repo, identical to
+# 04_Feature_Engineering/cca_ridge_J.py).
+# [Important] The class must be "imported" here, not redefined inline - joblib/
+# pickle references a class by its module path (e.g.
+# cca_ridge_J.IndependentPCARCCA), so deserializing a saved CCA transformer
+# requires a module literally named "cca_ridge_J" to exist in the runtime
+# environment (copying just the class code into cloud_model would change the
+# module path and break deserialization).
 # ============================================================
 from cca_ridge_J import RidgeCCA, ViewReducer, IndependentPCARCCA  # noqa: F401
 
 
 def algorithm1_feature_concatenation(x1: np.ndarray, x2: np.ndarray, w1: float = 1.0, w2: float = 1.0) -> np.ndarray:
-    """04_Feature_Engineering/extract_features.py의 Algorithm1(FV-3 계산)과 동일 -
-    CNN의 FC-1/FC-2에서 논문 Algorithm1(원소별 최댓값 선택)로 FV-3(1000차원)를 만듦."""
+    """Identical to Algorithm1 (FV-3 computation) in
+    04_Feature_Engineering/extract_features.py - builds FV-3 (1000 dims) from
+    the CNN's FC-1/FC-2 via the paper's Algorithm1 (element-wise max selection)."""
     n, d = x1.shape
 
     def znorm(a):
@@ -250,10 +257,11 @@ def algorithm1_feature_concatenation(x1: np.ndarray, x2: np.ndarray, w1: float =
 
 
 # ============================================================
-# Grad-CAM - 09_Service/gradcam3d.py의 CNN3D_Variant3 대상(conv7) 부분만 이식.
-# 표준 Grad-CAM(Selvaraju et al., 2017) 구현 - M3d-CAM 패키지 자체는 안 씀(기존
-# BRAINTENSOR 쪽 결정과 동일, PACScan UI의 "M3d-CAM" 라벨은 제품 디자인 단계의
-# 명칭일 뿐 실제 구현은 항상 Grad-CAM).
+# Grad-CAM - ported only the CNN3D_Variant3-targeting (conv7) part of
+# 09_Service/gradcam3d.py. A standard Grad-CAM (Selvaraju et al., 2017)
+# implementation - doesn't use the M3d-CAM package itself (same decision as on
+# the BRAINTENSOR side; the "M3d-CAM" label in the PACScan UI is just a name
+# from the product-design stage, the actual implementation is always Grad-CAM).
 # ============================================================
 class GradCAM3D:
     def __init__(self, model, target_layer):
@@ -265,9 +273,11 @@ class GradCAM3D:
         self._fwd_handle = target_layer.register_forward_hook(self._save_activation)
 
     def _save_activation(self, module, inputs, output):
-        # conv7 뒤에 바로 self.relu(inplace=True)가 적용돼 register_full_backward_hook을
-        # 쓰면 "in-place 수정된 view" 오류가 남 - 출력 텐서에 직접 register_hook을
-        # 걸어 우회(BRAINTENSOR의 09_Service/gradcam3d.py에서 실측 확인된 방식과 동일).
+        # self.relu(inplace=True) is applied right after conv7, so using
+        # register_full_backward_hook leaves an "in-place modified view" error -
+        # worked around by registering register_hook directly on the output
+        # tensor instead (same approach verified by measurement in
+        # BRAINTENSOR's 09_Service/gradcam3d.py).
         self._activations = output
         if self._grad_handle is not None:
             self._grad_handle.remove()
@@ -321,8 +331,8 @@ def cloud_model_status() -> CloudModelStatus:
     try:
         import huggingface_hub  # noqa: F401
     except ImportError:
-        return CloudModelStatus(False, "huggingface_hub 미설치")
-    return CloudModelStatus(True, "Cloud 모델 추론 준비 완료(Hugging Face Hub)")
+        return CloudModelStatus(False, "huggingface_hub not installed")
+    return CloudModelStatus(True, "Cloud model inference ready (Hugging Face Hub)")
 
 
 _cached_model = None
@@ -419,9 +429,10 @@ def run_cloud_inference(
     *,
     sn_mask_nifti_bytes: bytes | None = None,
 ) -> dict:
-    """model_inference.run_model_inference()와 동일한 반환 형식.
-    overlay_nifti_bytes는 Min-Max 정규화 직후, 56^3 리사이즈 전 NIfTI이다.
-    CAM을 NIfTI 물리 좌표 기준으로 이 고해상도 정규화 볼륨에 재표본화한다."""
+    """Same return format as model_inference.run_model_inference().
+    overlay_nifti_bytes is the NIfTI right after min-max normalization, before
+    the 56^3 resize. Resamples the CAM onto this higher-resolution normalized
+    volume based on NIfTI physical coordinates."""
     status = cloud_model_status()
     if not status.ready:
         raise RuntimeError(status.message)
@@ -437,8 +448,9 @@ def run_cloud_inference(
     with GradCAM3D(model, model.conv7) as cam_engine:
         cam, probs, pred_idx = cam_engine(x)
 
-    # conv7 활성화 해상도(14^3)는 원본 볼륨(56^3)보다 작음 - 09_Service/inference.py의
-    # predict_with_cam()과 동일하게 scipy.ndimage.zoom으로 볼륨 크기에 맞춰 리사이즈.
+    # conv7's activation resolution (14^3) is smaller than the original volume
+    # (56^3) - resized to match the volume size with scipy.ndimage.zoom, same
+    # as predict_with_cam() in 09_Service/inference.py.
     zoom_factors = [s / c for s, c in zip(volume.shape, cam.shape)]
     cam = np.clip(zoom(cam, zoom_factors, order=1), 0.0, 1.0)
 
@@ -482,14 +494,15 @@ def run_cloud_inference(
         "prodromal": round(float(probs[1]) * 100),
         "pd": round(float(probs[2]) * 100),
         "finding": FINDING_TEMPLATES.get(pred_label, FINDING_TEMPLATES["PD"]),
-        "rationale": "흑질(Substantia Nigra) ROI 내부의 M3d-CAM 기여도를 제한적으로 시각화했습니다.",
+        "rationale": "Visualizes the M3d-CAM contribution restricted to within the substantia nigra ROI.",
         "pred_label": pred_label,
         "pred_label_kr": CLASS_LABEL_KR.get(pred_label, pred_label),
         "cam_views": cam_views,
         "checkpoint": f"{HF_REPO_ID}/{HF_CHECKPOINT_FILENAME} (Hugging Face Hub)",
         "test_accuracy": checkpoint.get("test_accuracy"),
-        # [2026-07-28 추가] model_inference.render_cam_overlay()가 재사용 - AI 분석
-        # 탭 위치 슬라이더용. local/Cloud 어느 경로든 같은 키 이름으로 반환.
+        # [Added 2026-07-28] Reused by model_inference.render_cam_overlay() -
+        # for the AI analysis tab's position slider. Returned under the same
+        # key names regardless of the local/Cloud path.
         "display_volume": display_volume,
         "display_cam": display_cam,
         "display_cam_raw": raw_display_cam,
@@ -524,10 +537,12 @@ def _load_resnet_model(device: str):
 
 
 def _load_ensemble_artifacts():
-    """[2026-07-28 추가] 4개 모델 앙상블(CNN+ResNet+CCA(동료 J)+WOA)용 CCA 변환기/
-    WOA 마스크/최종 분류기를 Hugging Face Hub에서 다운로드. cca_ridge_J 모듈에서
-    import한 클래스로 저장돼 있으므로(cca_ridge_J.py가 이 저장소에도 실제 파일로
-    존재), joblib이 이 모듈 경로를 그대로 참조해 정상적으로 역직렬화 가능함."""
+    """[Added 2026-07-28] Downloads the CCA transformer/WOA mask/final
+    classifier for the 4-model ensemble (CNN+ResNet+CCA(colleague J's)+WOA)
+    from the Hugging Face Hub. Since they're saved as classes imported from
+    the cca_ridge_J module (cca_ridge_J.py also exists as an actual file in
+    this repo), joblib can reference this module path directly and
+    deserialize them correctly."""
     global _cached_ensemble_artifacts
     if _cached_ensemble_artifacts is not None:
         return _cached_ensemble_artifacts
@@ -545,19 +560,19 @@ def _load_ensemble_artifacts():
 
 
 def cloud_ensemble_status() -> CloudModelStatus:
-    """4개 모델 앙상블에 필요한 파일들이 HF Hub에서 실제로 받아지는지 확인."""
+    """Checks whether the files needed for the 4-model ensemble can actually be fetched from the HF Hub."""
     try:
         import huggingface_hub  # noqa: F401
         import joblib  # noqa: F401
     except ImportError as exc:
-        return CloudModelStatus(False, f"필요 패키지 미설치: {exc}")
+        return CloudModelStatus(False, f"Required package not installed: {exc}")
     try:
         from huggingface_hub import hf_hub_download
         hf_hub_download(repo_id=HF_REPO_ID, filename=HF_ENSEMBLE_CCA_FILENAME)
         hf_hub_download(repo_id=HF_REPO_ID, filename=HF_RESNET_CHECKPOINT_FILENAME)
     except Exception as exc:
-        return CloudModelStatus(False, f"앙상블 아티팩트를 HF Hub에서 찾을 수 없음: {exc}")
-    return CloudModelStatus(True, "4개 모델 앙상블 준비 완료(Hugging Face Hub)")
+        return CloudModelStatus(False, f"Could not find ensemble artifacts on HF Hub: {exc}")
+    return CloudModelStatus(True, "4-model ensemble ready (Hugging Face Hub)")
 
 
 def run_cloud_ensemble_inference(
@@ -566,9 +581,11 @@ def run_cloud_ensemble_inference(
     *,
     sn_mask_nifti_bytes: bytes | None = None,
 ) -> dict:
-    """[2026-07-28 추가] Cloud에서도 4개 모델(CNN+ResNet+CCA(동료 J)+WOA) 앙상블을
-    쓰기 위한 추론. M3d-CAM(흑질 ROI 제한) 시각화는 run_cloud_inference()와 동일하게
-    CNN 자체의 CAM을 그대로 쓰고, 최종 확률/예측 클래스만 앙상블 분류기로 교체."""
+    """[Added 2026-07-28] Inference for using the 4-model ensemble
+    (CNN+ResNet+CCA(colleague J's)+WOA) on Cloud too. The M3d-CAM
+    (substantia-nigra-ROI-restricted) visualization uses the CNN's own CAM
+    as-is, same as run_cloud_inference(), and only the final
+    probabilities/predicted class are replaced by the ensemble classifier."""
     cnn_result = run_cloud_inference(
         nifti_bytes, overlay_nifti_bytes, sn_mask_nifti_bytes=sn_mask_nifti_bytes,
     )
@@ -598,8 +615,9 @@ def run_cloud_ensemble_inference(
 
     result = dict(cnn_result)
     if pred_label != cnn_result.get("pred_label"):
-        # 앙상블 최종 예측이 CNN 단독 예측과 다르면, 클래스별 색상 팔레트가 실제
-        # 표시되는 라벨과 어긋나지 않도록 같은 CAM/ROI로 다시 렌더링한다.
+        # If the ensemble's final prediction differs from the CNN-only
+        # prediction, re-render with the same CAM/ROI so the per-class color
+        # palette doesn't end up mismatched with the actually displayed label.
         spacing = tuple(result.get("display_spacing", (1.0, 1.0, 1.0)))
         floor = result.get("cam_floor", 0.0)
         result["cam_views"] = [

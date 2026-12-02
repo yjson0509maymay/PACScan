@@ -1,23 +1,30 @@
 # -*- coding: utf-8 -*-
-"""cca_ridge_J.py - 동료 J의 CCA(정준상관분석) 구현 이식.
+"""cca_ridge_J.py - port of teammate J's CCA (canonical correlation analysis) implementation.
 
-원본: C:\\Users\\user\\Downloads\\Jfile\\cca_paper_performance_v3_J.py
-(RCCASummary/RidgeCCA/ViewReducer/IndependentPCARCCA 클래스만 그대로 옮김 -
-그리드서치/보고서 생성 등 나머지 실험 러너 코드는 이 프로젝트에서 안 씀).
+Original: C:\\Users\\user\\Downloads\\Jfile\\cca_paper_performance_v3_J.py
+(only the RCCASummary/RidgeCCA/ViewReducer/IndependentPCARCCA classes were
+ported as-is - the rest of the experiment-runner code, grid search/report
+generation etc., isn't used in this project).
 
-이 프로젝트(BRAINTENSOR)의 자체 CCA 구현(cca_feature_fusion.py, 논문
-Algorithm1/Eq6/Eq7 문자 그대로 재현 + 상한 100 고정)과 달리, J의 구현은:
-- FC-3(CNN)과 FC-4(ResNet)에 서로 다른 PCA 차원을 독립적으로 적용(pca_x/pca_y)
-- Ridge 정규화 CCA(ridge=0이면 논문과 동일한 순수 CCA)
-- 반복 층화 교차검증으로 하이퍼파라미터를 개발셋(85%)에서만 선택하고
-  최종 15% held-out 테스트는 선택에 전혀 관여하지 않음
-등 방법론적으로 더 엄격함(이 프로젝트에서 "동료 J 결과가 더 신뢰할 만하다"고
-여러 번 언급된 이유). "4개 모델(CNN+ResNet+CCA+WOA) 앙상블"을 실제 서비스에
-연결하기로 한 결정에 따라, CCA 단계만 J의 이 구현으로 교체한다(ResNet은 J의
-학습된 체크포인트가 없어 우리 체크포인트 유지, WOA도 우리 구현 유지).
+Unlike this project's (BRAINTENSOR) own CCA implementation
+(cca_feature_fusion.py, a literal reproduction of the paper's
+Algorithm1/Eq6/Eq7 with a fixed cap of 100), J's implementation:
+- applies independent PCA dimensionality separately to FC-3 (CNN) and FC-4
+  (ResNet) (pca_x/pca_y)
+- uses ridge-regularized CCA (ridge=0 reduces to the paper's plain CCA)
+- selects hyperparameters only on the development set (85%) via repeated
+  stratified cross-validation, with the final 15% held-out test never
+  involved in that selection
+and is methodologically stricter in these ways (the reason this project has
+repeatedly noted that "teammate J's results are more trustworthy"). Per the
+decision to wire a "4-model (CNN+ResNet+CCA+WOA) ensemble" into the actual
+service, only the CCA stage is swapped for J's implementation here (ResNet
+keeps our own checkpoint since there's no trained checkpoint from J; WOA also
+keeps our own implementation).
 
-동료 J가 그리드서치로 찾은 최종 채택 설정(cca_paper_performance_v3_results_J.xlsx
-Best_Config 시트, 우리 자체 CNN/ResNet 특징에도 참고용으로 재사용):
+The final configuration teammate J adopted via grid search
+(cca_paper_performance_v3_results_J.xlsx, Best_Config sheet; reused here for
+reference on our own CNN/ResNet features too):
 pca_x=40, pca_y=10, cca_components=10, ridge=0.1, standardize=False, fusion='concat'
 """
 from __future__ import annotations

@@ -1,14 +1,16 @@
 """Local bridge from PACScan to the trained BRAINTENSOR Variant3 model.
 
-Mirrors local_pipeline.py's sibling-repo discovery pattern (같은 상위 폴더의
-BRAINTENSOR 체크아웃을 찾아 실제 preprocessing 스크립트를 불러오는 방식)와 동일하게,
-09_Service/inference.py(체크포인트 로드 + Grad-CAM)를 그대로 재사용한다 - 로직을
-PACScan에 복제하지 않고 단일 소스(BRAINTENSOR)를 유지하기 위함.
+Mirrors local_pipeline.py's sibling-repo discovery pattern (finding the
+BRAINTENSOR checkout in the same parent folder and loading the actual
+preprocessing script from there), reusing 09_Service/inference.py (checkpoint
+loading + Grad-CAM) as-is - this keeps a single source of truth (BRAINTENSOR)
+instead of duplicating that logic into PACScan.
 
-[전제] 로컬 실행 전용. Streamlit Community Cloud에는 torch가 설치돼 있지 않고
-체크포인트(148MB)도 저장소에 없어 이 모듈은 그쪽에서 항상 not-ready로 남는다 -
-Cloud 배포는 별도 작업(체크포인트 호스팅 방식 결정 필요, requirements.txt에
-torch 추가 필요).
+[Prerequisite] Local execution only. Streamlit Community Cloud doesn't have
+torch installed and the checkpoint (148MB) isn't in the repo either, so this
+module always stays not-ready there - a Cloud deployment is separate work
+(needs a checkpoint-hosting approach decided, and torch added to
+requirements.txt).
 """
 
 from __future__ import annotations
@@ -44,16 +46,17 @@ class ModelInferenceStatus:
     message: str
 
 
-CLASS_LABEL_KR = {"Control": "정상", "Prodromal": "전구기", "PD": "파킨슨병 의심"}
+CLASS_LABEL_KR = {"Control": "Normal", "Prodromal": "Prodromal", "PD": "Suspected Parkinson's Disease"}
 CLASS_NAMES_ENSEMBLE = ["Control", "Prodromal", "PD"]
 
-# [논문 미기재, PACScan 자체 결정] 예측 클래스별 판독 문구 템플릿 - 실제 LLM/RAG
-# 서술이 아니라 예측 클래스에 매핑된 고정 문구. 확률·클래스는 실제 모델 출력이고
-# 이 문장만 템플릿이라는 점을 UI에서 별도로 명시해야 함.
+# [Not in the paper, PACScan's own decision] Reading-text templates per
+# predicted class - fixed phrases mapped to the predicted class, not an
+# actual LLM/RAG narrative. The probabilities/class are real model output;
+# the UI must separately make clear that only this sentence is a template.
 FINDING_TEMPLATES = {
-    "Control": "양측 흑질(Substantia Nigra) 영역을 포함한 기저핵 구조에서 뚜렷한 이상 소견이 관찰되지 않습니다.",
-    "Prodromal": "흑질 및 인접 기저핵 영역에서 경미한 신호 변화가 관찰되며, 전구기 파킨슨병 가능성을 배제할 수 없습니다.",
-    "PD": "양측 흑질(Substantia Nigra) 영역에서 유의미한 부피 감소 및 신호 변화 소견이 관찰됩니다.",
+    "Control": "No definite abnormal findings are observed in the basal ganglia structures, including the bilateral substantia nigra.",
+    "Prodromal": "Mild signal changes are observed in the substantia nigra and adjacent basal ganglia regions, and the possibility of prodromal Parkinson's disease cannot be excluded.",
+    "PD": "Significant volume loss and signal change findings are observed in the bilateral substantia nigra region.",
 }
 
 
@@ -67,9 +70,10 @@ def _has_torch() -> bool:
 
 
 def _discover_checkpoint(braintensor_root: Path) -> Path | None:
-    """PACSCAN_BRAINTENSOR_CHECKPOINT로 특정 체크포인트를 지정하지 않으면,
-    checkpoints/ablation_variant3_*.pt 중 파일명(타임스탬프 포함) 역순 정렬로
-    가장 최근(=지금까지 가장 개선된) 것을 자동 선택한다."""
+    """If PACSCAN_BRAINTENSOR_CHECKPOINT doesn't specify a particular checkpoint,
+    automatically picks the most recent (= best-so-far) one among
+    checkpoints/ablation_variant3_*.pt by sorting the filenames (which include
+    a timestamp) in reverse order."""
     configured = os.environ.get("PACSCAN_BRAINTENSOR_CHECKPOINT")
     if configured:
         path = Path(configured).expanduser()
@@ -86,11 +90,11 @@ def model_inference_status(app_root: Path | None = None) -> ModelInferenceStatus
     ckpt = _discover_checkpoint(root)
     missing = []
     if not _has_torch():
-        missing.append("torch(로컬 파이썬 환경에 설치 필요)")
+        missing.append("torch (needs to be installed in the local Python environment)")
     if ckpt is None:
-        missing.append("Variant3 체크포인트(BRAINTENSOR/03_Model_Training/checkpoints)")
+        missing.append("Variant3 checkpoint (BRAINTENSOR/03_Model_Training/checkpoints)")
     ready = not missing
-    message = "실제 모델 추론 준비 완료" if ready else "필요 환경: " + ", ".join(missing)
+    message = "Real model inference ready" if ready else "Missing requirements: " + ", ".join(missing)
     return ModelInferenceStatus(ready, str(ckpt) if ckpt else "", message)
 
 
@@ -100,20 +104,22 @@ _feature_models = None
 
 
 def _load_feature_extraction_module(braintensor_root: Path):
-    """[2026-07-28 추가] CCA/WOA 앙상블 준비 단계 - 04_Feature_Engineering/
-    extract_features.py를 실제 파일 위치 그대로 동적 로드(_load_inference_module과
-    동일한 패턴). 이 모듈의 CNN_CKPT/RESNET_CKPT(하드코딩된 특정 체크포인트 파일명)를
-    그대로 재사용해야 함 - CCA 변환기가 그 체크포인트들의 FC1/FC2/FC4 특징 분포로
-    학습되므로, PACScan 쪽에서 "최신 체크포인트 자동 탐색" 로직(_discover_checkpoint)을
-    따로 쓰면 CCA 입력 분포가 달라져 buggy해짐. 반드시 extract_features.py가 가리키는
-    바로 그 체크포인트를 써야 함."""
+    """[Added 2026-07-28] CCA/WOA ensemble prep step - dynamically loads
+    04_Feature_Engineering/extract_features.py from its actual file location
+    (same pattern as _load_inference_module). Must reuse this module's
+    CNN_CKPT/RESNET_CKPT (hardcoded specific checkpoint filenames) as-is -
+    since the CCA transformer was fit on those checkpoints' FC1/FC2/FC4
+    feature distributions, using PACScan's own "auto-discover latest
+    checkpoint" logic (_discover_checkpoint) instead would shift the CCA
+    input distribution and become buggy. Must use exactly the checkpoint
+    extract_features.py points to."""
     global _feature_module, _feature_module_root
     if _feature_module is not None and _feature_module_root == braintensor_root:
         return _feature_module
     script = braintensor_root / "04_Feature_Engineering" / "extract_features.py"
     spec = importlib.util.spec_from_file_location("braintensor_extract_features", script)
     if spec is None or spec.loader is None:
-        raise RuntimeError(f"특징 추출 코드를 불러올 수 없습니다: {script}")
+        raise RuntimeError(f"Could not load the feature extraction code: {script}")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
@@ -123,8 +129,9 @@ def _load_feature_extraction_module(braintensor_root: Path):
 
 
 def extract_ensemble_features(nifti_bytes: bytes, app_root: Path | None = None) -> dict:
-    """[2026-07-28 추가] CNN(Variant3)+ResNet 특징(FV-3/FV-4)을 신규 환자 1명의
-    업로드 볼륨에서 추출 - CCA/WOA 앙상블 추론의 1단계."""
+    """[Added 2026-07-28] Extracts CNN(Variant3)+ResNet features (FV-3/FV-4)
+    from a single newly-uploaded patient volume - step 1 of CCA/WOA ensemble
+    inference."""
     global _feature_models
     root = _braintensor_root(app_root)
     fe = _load_feature_extraction_module(root)
@@ -146,11 +153,13 @@ _ensemble_artifacts = None
 
 
 def _load_ensemble_artifacts(braintensor_root: Path):
-    """[2026-07-28 추가] 4개 모델(CNN=우리/ResNet=우리/CCA=동료 J/WOA=우리) 앙상블용
-    저장된 아티팩트 로드 - 04_Feature_Engineering/build_ensemble_J_cca.py가 만든
-    cca_transformer(J의 IndependentPCARCCA)/woa_mask/final_classifier 3종.
-    cca_ridge_J 모듈이 sys.path에 있어야 joblib이 IndependentPCARCCA를 역직렬화
-    가능(피클은 클래스를 모듈 경로로 참조함)."""
+    """[Added 2026-07-28] Loads the saved artifacts for the 4-model ensemble
+    (CNN=ours/ResNet=ours/CCA=teammate J's/WOA=ours) - the three artifacts
+    (cca_transformer (J's IndependentPCARCCA) / woa_mask / final_classifier)
+    produced by 04_Feature_Engineering/build_ensemble_J_cca.py. The
+    cca_ridge_J module must be on sys.path for joblib to be able to
+    deserialize IndependentPCARCCA (pickle references classes by their
+    module path)."""
     global _ensemble_artifacts
     if _ensemble_artifacts is not None:
         return _ensemble_artifacts
@@ -167,38 +176,44 @@ def _load_ensemble_artifacts(braintensor_root: Path):
 
 
 def ensemble_status(app_root: Path | None = None) -> ModelInferenceStatus:
-    """4개 모델 앙상블 아티팩트가 준비돼 있는지 확인(로컬 전용 - 이 파일들은
-    BRAINTENSOR 체크아웃에만 있고 git에 커밋되지 않음, Cloud에는 없음)."""
+    """Checks whether the 4-model ensemble artifacts are ready (local only -
+    these files only exist in the BRAINTENSOR checkout and aren't committed
+    to git, so they aren't present on Cloud)."""
     root = _braintensor_root(app_root)
     fe_dir = root / "04_Feature_Engineering"
     required = ["ensemble_J_cca_transformer.joblib", "ensemble_J_woa_mask.npy", "ensemble_J_final_classifier.joblib"]
     missing = [name for name in required if not (fe_dir / name).is_file()]
     ready = not missing
-    message = "앙상블 아티팩트 준비 완료" if ready else f"필요 파일 없음: {', '.join(missing)}"
+    message = "Ensemble artifacts ready" if ready else f"Missing files: {', '.join(missing)}"
     return ModelInferenceStatus(ready, str(fe_dir), message)
 
 
 def run_ensemble_inference(
     nifti_bytes: bytes, app_root: Path | None = None, overlay_nifti_bytes: bytes | None = None,
 ) -> dict:
-    """[2026-07-28 추가] 4개 모델(CNN Variant3=우리, ResNet=우리, CCA=동료 J,
-    WOA=우리) 앙상블 최종 추론. 확률/예측 클래스는 이 앙상블 분류기 결과를 쓰고,
-    M3d-CAM 시각화는 CNN(Variant3) 자체의 흑질 ROI 제한 CAM을 그대로 사용(앙상블
-    분류기 자체는 CCA로 융합된 저차원 특징을 보는 거라 원본 볼륨 공간에 대응되는
-    "이 복셀이 중요하다"는 시각화가 없음 - 표준적인 관행대로 시각적 설명은
-    CNN 쪽에서, 최종 판단은 앙상블에서 가져오는 구조).
+    """[Added 2026-07-28] Final inference with the 4-model ensemble (CNN
+    Variant3=ours, ResNet=ours, CCA=teammate J's, WOA=ours). The
+    probabilities/predicted class use this ensemble classifier's result, and
+    the M3d-CAM visualization just reuses the CNN(Variant3)'s own
+    substantia-nigra-ROI-restricted CAM as-is (the ensemble classifier itself
+    only looks at CCA-fused low-dimensional features, so there's no
+    "this voxel matters" visualization that maps back to the original volume
+    space - as is standard practice, the visual explanation comes from the
+    CNN side while the final decision comes from the ensemble).
 
-    [로컬 전용] 앙상블 아티팩트가 BRAINTENSOR 체크아웃에만 있고 git에 없어
-    Cloud에서는 동작하지 않음 - ensemble_status()로 먼저 확인.
+    [Local only] The ensemble artifacts only exist in the BRAINTENSOR
+    checkout and aren't in git, so this doesn't work on Cloud - check with
+    ensemble_status() first.
     """
     root = _braintensor_root(app_root)
     cca, mask, clf = _load_ensemble_artifacts(root)
 
-    # CNN(M3d-CAM 시각화용) + fv3/fv4(앙상블 입력용)를 함께 뽑음 - 두 번 추론하지
-    # 않도록 extract_ensemble_features()와 _run_local_inference()의 로직을 합침.
+    # Extract CNN (for M3d-CAM visualization) + fv3/fv4 (for ensemble input)
+    # together - combines the logic of extract_ensemble_features() and
+    # _run_local_inference() so inference doesn't run twice.
     local_status = model_inference_status(app_root)
     if not local_status.ready:
-        raise RuntimeError(f"로컬 CNN 모델이 준비되지 않았습니다: {local_status.message}")
+        raise RuntimeError(f"The local CNN model isn't ready: {local_status.message}")
     cnn_result = _run_local_inference(nifti_bytes, local_status, app_root, overlay_nifti_bytes)
 
     features = extract_ensemble_features(nifti_bytes, app_root)
@@ -208,10 +223,11 @@ def run_ensemble_inference(
     pred_idx = int(np.argmax(probs))
     pred_label = CLASS_NAMES_ENSEMBLE[pred_idx]
 
-    result = dict(cnn_result)  # cam_views/display_volume 등 시각화 관련 필드는 CNN 결과 그대로 재사용
+    result = dict(cnn_result)  # visualization fields like cam_views/display_volume are reused as-is from the CNN result
     if pred_label != cnn_result.get("pred_label"):
-        # 앙상블 최종 예측이 CNN 단독 예측과 다르면, 클래스별 색상 팔레트가 실제
-        # 표시되는 라벨과 어긋나지 않도록 같은 CAM/ROI로 다시 렌더링한다.
+        # If the ensemble's final prediction differs from the CNN-only
+        # prediction, re-render with the same CAM/ROI so the per-class color
+        # palette doesn't mismatch the actually-displayed label.
         spacing = tuple(result.get("display_spacing", (1.0, 1.0, 1.0)))
         floor = result.get("cam_floor", 0.0)
         result["cam_views"] = [
@@ -237,16 +253,18 @@ _inference_module_root = None
 
 
 def _load_inference_module(braintensor_root: Path):
-    """09_Service/inference.py를 실제 파일 위치 그대로 동적 로드 - 그 파일 내부의
-    sys.path 설정(02_Model_Definition/03_Model_Training/09_Service)이 자기
-    __file__ 기준으로 계산되므로, BRAINTENSOR 체크아웃 안에서 그대로 잘 동작한다."""
+    """Dynamically loads 09_Service/inference.py from its actual file
+    location - since that file's own sys.path setup
+    (02_Model_Definition/03_Model_Training/09_Service) is computed relative
+    to its own __file__, this works correctly as-is inside the BRAINTENSOR
+    checkout."""
     global _inference_module, _inference_module_root
     if _inference_module is not None and _inference_module_root == braintensor_root:
         return _inference_module
     script = braintensor_root / "09_Service" / "inference.py"
     spec = importlib.util.spec_from_file_location("braintensor_inference", script)
     if spec is None or spec.loader is None:
-        raise RuntimeError(f"추론 코드를 불러올 수 없습니다: {script}")
+        raise RuntimeError(f"Could not load the inference code: {script}")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
@@ -256,7 +274,7 @@ def _load_inference_module(braintensor_root: Path):
 
 
 def _jet_like(gray: np.ndarray) -> np.ndarray:
-    """09_Service/app.py의 컬러맵과 동일 - blue->cyan->yellow->red 근사."""
+    """Same colormap as 09_Service/app.py - approximates blue->cyan->yellow->red."""
     gray = np.clip(gray, 0.0, 1.0)
     stops_t = np.array([0.0, 0.33, 0.66, 1.0])
     stops_c = np.array(
@@ -400,11 +418,11 @@ def _apply_antspy_inverse_transforms(
         mapped_arr = np.asarray(mapped.numpy(), dtype=np.float32)
     if mapped_arr.shape != original_img.shape:
         raise RuntimeError(
-            f"역정합 CAM shape 불일치: mapped={mapped_arr.shape}, original={original_img.shape}"
+            f"Inverse-registration CAM shape mismatch: mapped={mapped_arr.shape}, original={original_img.shape}"
         )
     mapped_arr = np.clip(mapped_arr, 0.0, 1.0)
     if not np.isfinite(mapped_arr).any() or float(mapped_arr.max()) <= 1e-7:
-        raise RuntimeError("역정합 후 CAM이 비어 있습니다.")
+        raise RuntimeError("CAM is empty after inverse registration.")
     return mapped_arr
 
 
@@ -462,7 +480,7 @@ def _register_reference_back_to_original(
         mapped_arr = np.asarray(mapped.numpy(), dtype=np.float32)
     mapped_arr = np.clip(mapped_arr, 0.0, 1.0)
     if mapped_arr.shape != original_img.shape or float(mapped_arr.max()) <= 1e-7:
-        raise RuntimeError("원본 공간 재정합 CAM 생성에 실패했습니다.")
+        raise RuntimeError("Failed to produce a CAM re-registered to original space.")
     return mapped_arr
 
 
@@ -493,7 +511,7 @@ def _attach_original_dicom_overlay(
             )
             projection_method = "antspy_saved_inverse"
         except Exception as exc:
-            projection_warning = f"저장된 ANTs 역변환 적용 실패: {exc}"
+            projection_warning = f"Failed to apply the saved ANTs inverse transform: {exc}"
             if reference_nifti_bytes:
                 original_cam = _register_reference_back_to_original(
                     model_cam, source_nifti_bytes, reference_nifti_bytes, original_img
@@ -545,8 +563,9 @@ def _run_local_inference(
 ) -> dict:
     root = _braintensor_root(app_root)
 
-    import torch  # 이 함수가 실제로 호출될 때만 필요 - 모듈 최상단에서 import하면
-    # torch 미설치 환경(app.py의 다른 화면들)에서도 import 실패로 앱 전체가 죽음.
+    import torch  # only needed when this function is actually called - importing
+    # it at module top level would crash the whole app on torch-less environments
+    # (app.py's other screens) too.
     from scipy.ndimage import zoom as _zoom
 
     inf = _load_inference_module(root)
@@ -586,10 +605,12 @@ def _run_local_inference(
         display_spacing = tuple(float(v) for v in overlay_img.header.get_zooms()[:3])
         display_space = "minmax_pre_resize"
 
-    # [2026-07-28 추가] 이 볼륨 CAM의 상위 활성값만 강조 - 실측 확인 결과 이 모델의
-    # CAM은 중앙값이 0.35~0.4로 뇌 전체에 넓게 반응해서, 그대로 칠하면 뇌 전체가
-    # 물든 것처럼 보여 사용자가 혼란스러워함(스크린샷으로 확인/피드백 받음). 상위
-    # 80퍼센타일을 기준으로 그 아래는 거의 안 보이게 눌러 상대적 강조 영역만 도드라지게 함.
+    # [Added 2026-07-28] Only emphasizes this volume CAM's top activations -
+    # measurement showed this model's CAM has a median of 0.35~0.4 and
+    # responds broadly across the whole brain, so painting it as-is made the
+    # whole brain look colored and confused users (confirmed via screenshots/
+    # feedback). Suppresses everything below roughly the 80th percentile to
+    # near-invisible so only the relatively emphasized region stands out.
     raw_display_cam = np.asarray(display_cam, dtype=np.float32)
     sn_mask_bytes, sn_mask_path = _discover_sn_mask_bytes(app_root)
     supplied_sn_mask = _resample_binary_mask(sn_mask_bytes, display_img)
@@ -602,9 +623,9 @@ def _run_local_inference(
     focus_meta["mask_path"] = sn_mask_path if supplied_sn_mask is not None else ""
     cam_floor = 0.0
     cam_views = [
-        _overlay_slice_png(display_volume, display_cam, axis=2, cam_floor=cam_floor, voxel_spacing=display_spacing, class_label=pred_label),  # 축상(axial)
-        _overlay_slice_png(display_volume, display_cam, axis=1, cam_floor=cam_floor, voxel_spacing=display_spacing, class_label=pred_label),  # 관상(coronal)
-        _overlay_slice_png(display_volume, display_cam, axis=0, cam_floor=cam_floor, voxel_spacing=display_spacing, class_label=pred_label),  # 시상(sagittal)
+        _overlay_slice_png(display_volume, display_cam, axis=2, cam_floor=cam_floor, voxel_spacing=display_spacing, class_label=pred_label),  # axial
+        _overlay_slice_png(display_volume, display_cam, axis=1, cam_floor=cam_floor, voxel_spacing=display_spacing, class_label=pred_label),  # coronal
+        _overlay_slice_png(display_volume, display_cam, axis=0, cam_floor=cam_floor, voxel_spacing=display_spacing, class_label=pred_label),  # sagittal
     ]
 
     return {
@@ -612,14 +633,15 @@ def _run_local_inference(
         "prodromal": round(probs["Prodromal"] * 100),
         "pd": round(probs["PD"] * 100),
         "finding": FINDING_TEMPLATES.get(pred_label, FINDING_TEMPLATES["PD"]),
-        "rationale": "흑질(Substantia Nigra) ROI 내부의 M3d-CAM 기여도를 제한적으로 시각화했습니다.",
+        "rationale": "Visualizes the M3d-CAM contribution restricted to within the substantia nigra ROI.",
         "pred_label": pred_label,
         "pred_label_kr": CLASS_LABEL_KR.get(pred_label, pred_label),
         "cam_views": cam_views,
         "checkpoint": ckpt_path.name,
         "test_accuracy": ckpt_meta.get("test_accuracy"),
-        # [2026-07-28 추가] AI 분석 탭에 위치/확대 슬라이더를 붙이기 위해 원본
-        # 배열도 함께 반환 - render_cam_overlay()가 이걸로 다른 슬라이스를 다시 그림.
+        # [Added 2026-07-28] Also returns the raw arrays so the AI analysis
+        # tab can attach position/zoom sliders - render_cam_overlay() uses
+        # these to re-render other slices.
         "display_volume": display_volume,
         "display_cam": display_cam,
         "display_cam_raw": raw_display_cam,
@@ -660,10 +682,11 @@ def run_model_inference(
         Preferred visualization background: Min-Max-normalized NIfTI immediately before
         the final 56x56x56 resize. CAM is resampled into this volume's physical space.
 
-    [2026-07-28 추가] 로컬/Cloud 모두 4개 모델(CNN+ResNet+CCA(동료 J)+WOA) 앙상블
-    아티팩트가 준비돼 있으면 그걸 우선 사용한다 - app.py는 이 함수 하나만 부르면
-    되고 앙상블/단독, 로컬/Cloud 어느 조합인지 신경 쓸 필요 없음(is_ensemble
-    플래그로 실제 뭐가 돌았는지만 결과에서 확인).
+    [Added 2026-07-28] On both local and Cloud, if the 4-model ensemble
+    (CNN+ResNet+CCA(teammate J's)+WOA) artifacts are ready, prefer using them
+    - app.py only needs to call this one function and doesn't need to care
+    which combination of ensemble/solo, local/Cloud ran (the is_ensemble
+    flag in the result is the only thing that tells you what actually ran).
     """
     local_status = model_inference_status(app_root)
     if local_status.ready:
@@ -710,7 +733,7 @@ def run_model_inference(
             return run_cloud_inference(nifti_bytes, overlay_nifti_bytes, sn_mask_nifti_bytes=sn_mask_bytes)
         return result
 
-    raise RuntimeError(f"로컬 모델({local_status.message}) / Cloud 모델({cloud_status.message}) 둘 다 사용 불가")
+    raise RuntimeError(f"Neither the local model ({local_status.message}) nor the Cloud model ({cloud_status.message}) is usable")
 
 
 
@@ -723,10 +746,12 @@ def render_cam_insets(model_result: dict) -> dict:
     )
 
 def render_cam_overlay(model_result: dict, axis: int, index: int) -> str:
-    """[2026-07-28 추가] AI 분석 탭의 위치 슬라이더용 - run_model_inference()가
-    반환한 display_volume/display_cam으로 임의 슬라이스를 다시 렌더링한다.
-    로컬/Cloud 어느 경로든 이 함수(model_inference.py의 _overlay_slice_png) 하나로
-    처리 가능 - 렌더링 로직 자체는 두 경로가 동일해서 cloud_model을 따로 부를 필요 없음."""
+    """[Added 2026-07-28] For the AI analysis tab's position slider -
+    re-renders an arbitrary slice from the display_volume/display_cam that
+    run_model_inference() returned. Works via this one function
+    (model_inference.py's _overlay_slice_png) regardless of whether the
+    local or Cloud path ran - the rendering logic itself is identical on both
+    paths, so there's no need to separately call cloud_model."""
     return _overlay_slice_png(
         model_result["display_volume"], model_result["display_cam"], axis,
         cam_floor=model_result.get("cam_floor", 0.0), index=index,

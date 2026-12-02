@@ -45,12 +45,15 @@ def _configured_path(variable: str, default: Path) -> Path:
 def _discover_braintensor_script(app_root: Path | None = None) -> Path:
     """Resolve env override first, then auto-discover a BRAINTENSOR checkout nearby.
 
-    [2026-07-27 추가] 컴퓨터마다 로컬 BRAINTENSOR 체크아웃 폴더명이 다르거나
-    (예: "BRAINTENSOR" 대신 "new tensor"), PACScan 자체가 BRAINTENSOR 폴더 "안"에
-    중첩돼 있는 경우(예: D:\\new tensor\\PACScan\\PACScan)가 실제로 있었음 - 폴더
-    이름이나 형제 관계로 찾던 기존 방식은 이런 배치를 못 찾음. 이름 대신 "내용"
-    (SCRIPT_RELATIVE_PATH를 실제로 가지고 있는가)으로 식별하고, 형제 폴더뿐 아니라
-    조상 디렉터리(최대 5단계)와 각 조상의 형제 폴더까지 넓게 탐색함."""
+    [Added 2026-07-27] The local BRAINTENSOR checkout folder name can differ
+    machine to machine (e.g. "new tensor" instead of "BRAINTENSOR"), and in
+    practice PACScan itself has turned up nested "inside" the BRAINTENSOR
+    folder (e.g. D:\\new tensor\\PACScan\\PACScan) - the previous approach of
+    looking by folder name or sibling relationship can't find layouts like
+    this. Instead of identifying by name, this identifies by "content"
+    (whether SCRIPT_RELATIVE_PATH actually exists there), and searches broadly
+    across not just sibling folders but ancestor directories (up to 5 levels)
+    and each ancestor's siblings too."""
     configured = os.environ.get("PACSCAN_BRAINTENSOR_SCRIPT")
     if configured:
         return Path(configured).expanduser()
@@ -64,12 +67,12 @@ def _discover_braintensor_script(app_root: Path | None = None) -> Path:
     for _ in range(5):
         parent = current.parent
         if parent == current:
-            break  # 파일시스템 루트 도달
-        # (a) 조상 자신이 BRAINTENSOR 체크아웃인 경우(PACScan이 그 안에 중첩된 경우)
+            break  # reached the filesystem root
+        # (a) the ancestor itself is the BRAINTENSOR checkout (PACScan nested inside it)
         direct = parent / SCRIPT_RELATIVE_PATH
         if direct.is_file():
             return direct
-        # (b) 그 조상의 형제 폴더들 중에 있는 경우(PACScan과 나란히 있는 경우)
+        # (b) it's among that ancestor's sibling folders (sitting alongside PACScan)
         try:
             for sibling in sorted(parent.iterdir()):
                 if not sibling.is_dir() or sibling.resolve() == current.resolve():
@@ -112,15 +115,15 @@ def local_pipeline_status(app_root: Path | None = None) -> LocalPipelineStatus:
     antspyx = _has_antspyx()
     missing = []
     if not script.is_file():
-        missing.append("BRAINTENSOR 전처리 스크립트")
+        missing.append("BRAINTENSOR preprocessing script")
     if not atlas.is_file():
-        missing.append("PD25 아틀라스")
+        missing.append("PD25 atlas")
     if not fsl_bet:
         missing.append("FSL BET")
     if not antspyx:
         missing.append("antspyx")
     ready = not missing
-    message = "실제 로컬 전처리 준비 완료" if ready else "필요 환경: " + ", ".join(missing)
+    message = "Ready for real local preprocessing" if ready else "Missing requirements: " + ", ".join(missing)
     return LocalPipelineStatus(ready, str(script), str(atlas), fsl_bet, antspyx, message)
 
 
@@ -160,7 +163,7 @@ def _append_index(path: Path, row: dict) -> None:
 def _load_pipeline(script: Path):
     spec = importlib.util.spec_from_file_location("braintensor_ref21order_v1", script)
     if spec is None or spec.loader is None:
-        raise RuntimeError(f"전처리 코드를 불러올 수 없습니다: {script}")
+        raise RuntimeError(f"Could not load the preprocessing code: {script}")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
@@ -253,7 +256,7 @@ def run_local_pipeline(
         target.write_bytes(payload)
         selected.append(target)
     if len(selected) < 2:
-        raise RuntimeError("선택된 T2 DICOM 슬라이스가 부족합니다.")
+        raise RuntimeError("Not enough selected T2 DICOM slices.")
 
     module = _load_pipeline(script)
     _configure_wsl_bridge(module)
@@ -286,11 +289,11 @@ def run_local_pipeline(
         ants_module.registration = _capturing_antspy_registration
 
     stage_specs = [
-        ("convert_dicom_to_nifti", "dicom_to_nifti", 15, "DICOM → NIfTI 변환"),
-        ("run_skull_stripping_bet", "bet", 34, "FSL BET 뇌 추출"),
-        ("run_registration_antspy", "registration", 58, "ANTsPy PD25 정합"),
-        ("normalize_minmax", "normalization", 74, "Min-Max 정규화"),
-        ("resize_nifti", "resize", 90, "56×56×56 리사이즈"),
+        ("convert_dicom_to_nifti", "dicom_to_nifti", 15, "DICOM → NIfTI conversion"),
+        ("run_skull_stripping_bet", "bet", 34, "FSL BET skull stripping"),
+        ("run_registration_antspy", "registration", 58, "ANTsPy PD25 registration"),
+        ("normalize_minmax", "normalization", 74, "Min-Max normalization"),
+        ("resize_nifti", "resize", 90, "56×56×56 resize"),
     ]
     for function_name, step_name, percent, label in stage_specs:
         original = getattr(module, function_name)
@@ -339,8 +342,8 @@ def run_local_pipeline(
         raw_bytes = raw_path.read_bytes()
         if not norm_path.is_file():
             raise RuntimeError(
-                "Min-Max 정규화 후·리사이즈 전 중간 산출물을 찾지 못했습니다: "
-                f"{norm_path}"
+                "Could not find the intermediate output after Min-Max "
+                f"normalization and before resizing: {norm_path}"
             )
         cam_overlay_bytes = norm_path.read_bytes()
 
@@ -405,7 +408,7 @@ def run_local_pipeline(
             "final_shape": "56x56x56", "output_sha256": checksum,
         })
         if progress:
-            progress(100, "실제 전처리 및 로그 저장 완료")
+            progress(100, "Real preprocessing and logging complete")
         return prep
     except Exception as exc:
         elapsed = round(time.perf_counter() - started, 3)

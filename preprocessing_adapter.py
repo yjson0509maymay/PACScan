@@ -72,7 +72,7 @@ def inspect_dicom_folder(files: list[tuple[str, bytes]]) -> DicomFolderResult:
         except Exception:
             continue
     if not series:
-        return DicomFolderResult(False, "폴더에서 유효한 DICOM 시리즈를 찾지 못했습니다.", len(files), 0, 0)
+        return DicomFolderResult(False, "No valid DICOM series found in the folder.", len(files), 0, 0)
 
     def score(item: tuple[str, dict]) -> tuple[int, int]:
         text = f"{item[1]['description']} {item[1]['protocol']}".lower()
@@ -82,9 +82,9 @@ def inspect_dicom_folder(files: list[tuple[str, bytes]]) -> DicomFolderResult:
         return t2_score, len(item[1]["files"])
 
     selected_uid, selected = max(series.items(), key=score)
-    desc = selected["description"] or selected["protocol"] or "설명 없음"
+    desc = selected["description"] or selected["protocol"] or "No description"
     has_t2 = "t2" in f"{selected['description']} {selected['protocol']}".lower()
-    message = "T2 DICOM 시리즈를 자동 선택했습니다." if has_t2 else "명시적인 T2 표기가 없어 슬라이스 수가 가장 많은 시리즈를 선택했습니다."
+    message = "Automatically selected the T2 DICOM series." if has_t2 else "No explicit T2 label found, so the series with the most slices was selected."
     return DicomFolderResult(True, message, len(files), dicom_count, len(series), selected_uid, desc, len(selected["files"]), selected["patient_id"])
 
 
@@ -106,7 +106,7 @@ def convert_dicom_folder(files: list[tuple[str, bytes]], selected_uid: str) -> t
             except Exception:
                 continue
         if written < 2:
-            raise ValueError("3D 변환에 필요한 DICOM 슬라이스가 부족합니다.")
+            raise ValueError("Not enough DICOM slices for a 3D conversion.")
         primary_error = None
         try:
             dicom2nifti.convert_directory(str(source), str(output), compression=True, reorient=True)
@@ -118,10 +118,10 @@ def convert_dicom_folder(files: list[tuple[str, bytes]], selected_uid: str) -> t
                 payload = _stack_dicom_series(selected_datasets)
                 return payload, "patient_t2_converted.nii.gz"
             except Exception as fallback_error:
-                detail = str(primary_error or "변환 결과 파일 없음")
+                detail = str(primary_error or "No conversion output file")
                 raise RuntimeError(
-                    "DICOM 시리즈를 NIfTI로 변환하지 못했습니다. "
-                    f"기본 변환: {detail} / 보조 변환: {fallback_error}"
+                    "Failed to convert the DICOM series to NIfTI. "
+                    f"Primary conversion: {detail} / Fallback conversion: {fallback_error}"
                 ) from fallback_error
         path = candidates[0]
         payload = path.read_bytes()
@@ -143,16 +143,16 @@ def _stack_dicom_series(datasets: list[pydicom.dataset.Dataset]) -> bytes:
     for ds in ordered:
         pixels = np.asarray(ds.pixel_array, dtype=np.float32)
         if pixels.ndim != 2:
-            raise ValueError(f"2D 슬라이스가 아닙니다: shape={pixels.shape}")
+            raise ValueError(f"Not a 2D slice: shape={pixels.shape}")
         if expected_shape is None:
             expected_shape = pixels.shape
         elif pixels.shape != expected_shape:
-            raise ValueError("DICOM 슬라이스 크기가 서로 다릅니다.")
+            raise ValueError("DICOM slice sizes do not match.")
         slope = float(getattr(ds, "RescaleSlope", 1.0))
         intercept = float(getattr(ds, "RescaleIntercept", 0.0))
         slices.append(pixels * slope + intercept)
     if len(slices) < 2:
-        raise ValueError("픽셀을 읽을 수 있는 DICOM 슬라이스가 부족합니다.")
+        raise ValueError("Not enough readable-pixel DICOM slices.")
 
     volume = np.stack(slices, axis=-1).transpose(1, 0, 2)
     first = ordered[0]
@@ -181,33 +181,33 @@ def _nifti_from_bytes(payload: bytes, filename: str) -> nib.Nifti1Image:
 def validate_nifti(payload: bytes, filename: str) -> ValidationResult:
     size_mb = len(payload) / 1024 / 1024
     if not filename.lower().endswith((".nii", ".nii.gz")):
-        return ValidationResult(False, "지원하지 않는 형식입니다. .nii 또는 .nii.gz 파일을 선택하세요.", filename, size_mb)
+        return ValidationResult(False, "Unsupported format. Please select a .nii or .nii.gz file.", filename, size_mb)
     if len(payload) > MAX_UPLOAD_BYTES:
-        return ValidationResult(False, "파일이 200MB 제한을 초과했습니다.", filename, size_mb)
+        return ValidationResult(False, "The file exceeds the 200MB limit.", filename, size_mb)
     try:
         img = _nifti_from_bytes(payload, filename)
         shape = tuple(int(v) for v in img.shape)
         if len(shape) != 3:
-            return ValidationResult(False, f"3D T2 MRI가 필요합니다. 현재 shape: {shape}", filename, size_mb, shape)
+            return ValidationResult(False, f"A 3D T2 MRI is required. Current shape: {shape}", filename, size_mb, shape)
         spacing = tuple(round(float(v), 3) for v in img.header.get_zooms()[:3])
         orientation = "".join(nib.aff2axcodes(img.affine))
         probe = np.asanyarray(img.dataobj)
         if not np.isfinite(probe).any():
-            return ValidationResult(False, "유효한 영상 voxel을 찾지 못했습니다.", filename, size_mb, shape, spacing, orientation)
-        return ValidationResult(True, "유효한 3D NIfTI T2 MRI입니다.", filename, size_mb, shape, spacing, orientation)
+            return ValidationResult(False, "No valid image voxels found.", filename, size_mb, shape, spacing, orientation)
+        return ValidationResult(True, "Valid 3D NIfTI T2 MRI.", filename, size_mb, shape, spacing, orientation)
     except Exception as exc:
-        return ValidationResult(False, f"NIfTI 파일을 읽을 수 없습니다: {exc}", filename, size_mb)
+        return ValidationResult(False, f"Could not read the NIfTI file: {exc}", filename, size_mb)
 
 
 def _normalize_minmax(data: np.ndarray) -> np.ndarray:
     finite = np.isfinite(data)
     mask = finite & (data != 0)
     if not np.any(mask):
-        raise ValueError("정규화할 비영(非零) brain voxel이 없습니다.")
+        raise ValueError("No nonzero brain voxels to normalize.")
     values = data[mask]
     low, high = float(values.min()), float(values.max())
     if high - low < 1e-6:
-        raise ValueError("영상 intensity 범위가 너무 작습니다.")
+        raise ValueError("The image intensity range is too small.")
     result = np.zeros_like(data, dtype=np.float32)
     result[mask] = (data[mask] - low) / (high - low)
     return result
@@ -219,9 +219,11 @@ def _slice_png(data: np.ndarray, axis: int) -> str:
 
 
 def _slice_png_at(data: np.ndarray, axis: int, index: int) -> str:
-    """[2026-07-29 병합, 동료 xai_rendering.py 계열 개선분 반영] robust 대비(1~99
-    percentile, 배경 0 제외) + 고해상도 업스케일(LANCZOS) - 기존엔 raw min/max라
-    두개골 등 소수 밝은 픽셀에 대비가 눌려 흐릿했음."""
+    """[Merged 2026-07-29, incorporating a teammate's xai_rendering.py-family
+    improvement] Robust contrast (1-99 percentile, excluding the 0 background)
+    + high-resolution upscaling (LANCZOS) - previously used raw min/max, which
+    made the image blurry because contrast got compressed by a few bright
+    pixels like the skull."""
     index = max(0, min(int(index), data.shape[axis] - 1))
     plane = np.rot90(np.take(data, index, axis=axis)).astype(np.float32)
     finite = plane[np.isfinite(plane)]

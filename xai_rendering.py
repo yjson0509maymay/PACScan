@@ -103,7 +103,7 @@ def build_substantia_nigra_roi(
 ) -> tuple[np.ndarray, dict]:
     data = np.asarray(volume, dtype=np.float32)
     if data.ndim != 3:
-        raise ValueError(f"3D volume이 필요합니다: shape={data.shape}")
+        raise ValueError(f"3D volume required: shape={data.shape}")
 
     anatomy = _visible_anatomy_mask(data)
     structure = generate_binary_structure(3, 1)
@@ -115,7 +115,7 @@ def build_substantia_nigra_roi(
         if int(roi.sum()) > 0:
             return roi.astype(bool), {
                 "roi_source": "anatomical_mask",
-                "roi_label": "해부학적 흑질 마스크",
+                "roi_label": "Anatomical substantia nigra mask",
                 "roi_voxels": int(roi.sum()),
                 "estimated": False,
             }
@@ -156,7 +156,7 @@ def build_substantia_nigra_roi(
 
     return roi.astype(bool), {
         "roi_source": "estimated_midbrain",
-        "roi_label": "추정 양측 흑질 ROI",
+        "roi_label": "Estimated bilateral substantia nigra ROI",
         "roi_voxels": int(roi.sum()),
         "estimated": True,
         "center_fraction_xyz": [0.50, 0.47, 0.30],
@@ -395,7 +395,7 @@ def restrict_cam_to_substantia_nigra(
         "right_voxel_count": right_meta.get('voxel_count', 0),
         "side_mode": "bilateral_hotspot",
         "sides_visible_label": (
-            '양측 표시' if (left_visible and right_visible) else '좌측만 표시' if left_visible else '우측만 표시' if right_visible else '표시 없음'
+            'Both sides shown' if (left_visible and right_visible) else 'Left only shown' if left_visible else 'Right only shown' if right_visible else 'Not shown'
         ),
     }
     return focused.astype(np.float32), roi.astype(bool), meta
@@ -427,7 +427,7 @@ def _plane_pixel_spacing(axis: int, voxel_spacing: Iterable[float]) -> tuple[flo
         return sz, sx
     if axis == 0:
         return sz, sy
-    raise ValueError(f"지원하지 않는 축입니다: {axis}")
+    raise ValueError(f"Unsupported axis: {axis}")
 
 
 def _spacing_corrected_size(
