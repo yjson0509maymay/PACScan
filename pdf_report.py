@@ -179,12 +179,12 @@ def generate_xai_pdf(
     pipeline_name = "BRAINTENSOR ref21order_v1" if full_pipeline else "ParkinsLens 배포용 전처리"
     if model_connected and is_ensemble:
         summary_text = (
-            "본 보고서는 전처리 결과와 4개 모델 앙상블(3D-CNN Variant3 + 3D-ResNet + CCA(동료 J 구현) + WOA)의 "
+            "본 보고서는 전처리 결과와 4개 모델 앙상블(3D-CNN Variant3 + 3D-ResNet + CCA + WOA)의 "
             "추론 결과를 바탕으로 자동 생성되었습니다. WOA 특징선택 적용 후 정확도가 CCA 단독보다 낮아진 것으로 "
             "실측 확인됐고, 논문 재현 목표 정확도(93.41%)에도 아직 못 미치는 연구 프로토타입으로, "
             "최종 판독과 진단은 담당 전문의의 임상적 판단을 우선합니다."
         )
-        model_line = "<b>모델</b>　3D-CNN(Variant3) + 3D-ResNet + CCA(동료 J) + WOA + M3d-CAM"
+        model_line = "<b>모델</b>　3D-CNN(Variant3) + 3D-ResNet + CCA + WOA + M3d-CAM"
         status_line = "<b>현재 상태</b>　모델 연결됨 · 4개 모델 앙상블 추론 결과"
     elif model_connected:
         summary_text = (

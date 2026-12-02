@@ -614,7 +614,7 @@ def run_cloud_ensemble_inference(
         "pred_label": pred_label,
         "pred_label_kr": CLASS_LABEL_KR.get(pred_label, pred_label),
         "finding": FINDING_TEMPLATES.get(pred_label, FINDING_TEMPLATES["PD"]),
-        "checkpoint": f"CNN({HF_CHECKPOINT_FILENAME}) + ResNet({HF_RESNET_CHECKPOINT_FILENAME}) + CCA(J) + WOA (Hugging Face Hub)",
+        "checkpoint": f"CNN({HF_CHECKPOINT_FILENAME}) + ResNet({HF_RESNET_CHECKPOINT_FILENAME}) + CCA + WOA (Hugging Face Hub)",
         "is_ensemble": True,
     })
     return result

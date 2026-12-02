@@ -66,8 +66,9 @@ def _class_palette(gray: np.ndarray, class_label: str | None = None) -> np.ndarr
         # Yellow -> orange only (no red)
         stops_c = np.array([[255, 232, 120], [255, 214, 64], [255, 176, 38], [255, 140, 0]], dtype=np.float32)
     else:  # PD and fallback
-        # Orange -> red
-        stops_c = np.array([[255, 190, 70], [255, 145, 20], [240, 90, 25], [220, 30, 30]], dtype=np.float32)
+        # Orange -> deep red (weighted toward red so the PD end reads clearly as red,
+        # not orange, per user request to make the PD side of the legend more visibly red)
+        stops_c = np.array([[255, 190, 70], [255, 122, 30], [232, 58, 26], [200, 16, 16]], dtype=np.float32)
     return _interpolate_palette(gray, stops_c)
 
 

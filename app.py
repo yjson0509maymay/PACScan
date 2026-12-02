@@ -66,9 +66,9 @@ def _palette_meta(pred_label: str | None) -> dict:
             "note": "전구기는 노랑/주황 팔레트만 사용하며, 진할수록 기여 강도가 높습니다.",
         }
     return {
-        "label": "PD=주황/빨강",
-        "gradient": "linear-gradient(90deg,#ffbe46 0%,#ff9114 38%,#f05a19 72%,#dc1e1e 100%)",
-        "note": "PD는 주황/빨강 팔레트를 사용하며, 진할수록 기여 강도가 높습니다.",
+        "label": "PD=빨강",
+        "gradient": "linear-gradient(90deg,#ffbe46 0%,#ff7a1e 38%,#e83a1a 72%,#c81010 100%)",
+        "note": "PD는 진한 빨강 계열로 표시하며, 진할수록 기여 강도가 높습니다.",
     }
 
 
@@ -238,21 +238,7 @@ def interactive_cam_viewer(model_result: dict) -> str:
         st.session_state["cam_view_fingerprint"] = fingerprint
         reset_cam_view(peak_positions)
 
-    st.markdown(
-        f'<div class="viewer-guide"><b>AI 양측 흑질 ROI 기여도 시각화</b> '
-        f'<span style="opacity:.72">({CAM_UI_VERSION})</span><br>'
-        'AI 추론은 전체 56³ MRI로 수행하지만, 화면의 색상 CAM은 <b>양측 흑질 ROI 내부로만 제한</b>합니다. '
-        '해부학적 흑질 마스크 파일이 있으면 해당 마스크를 사용하고, 없으면 정규화 영상에서 계산한 '
-        '<b>보수적인 추정 중뇌 ROI</b>를 사용합니다. 관상면·시상면은 voxel spacing을 반영해 펼쳐 표시합니다. '
-        '<b>색상은 병변 분할이 아니라 ROI 내부의 모델 판단 기여도입니다.</b></div>',
-        unsafe_allow_html=True,
-    )
     focus = model_result.get("cam_focus", {})
-    if focus.get("estimated", True):
-        st.info(
-            "현재 정확한 흑질 atlas mask가 없어 추정 양측 흑질 ROI를 사용합니다. "
-            "정확한 마스크를 사용하려면 PACSCAN_SN_MASK 환경변수에 동일 좌표계의 NIfTI 마스크 경로를 지정하세요."
-        )
     if not focus.get("meaningful_activation", True):
         st.warning(
             "이 검사에서는 흑질 ROI 안의 CAM 활성도가 전체 CAM 대비 충분히 높지 않아 색상을 표시하지 않았습니다. "
@@ -318,7 +304,7 @@ def interactive_cam_viewer(model_result: dict) -> str:
     focus = model_result.get("cam_focus", {})
     spacing = tuple(float(v) for v in model_result.get("display_spacing", (1.0, 1.0, 1.0)))
     roi_label = focus.get("roi_label", "흑질 ROI")
-    palette_label = {"Control": "정상=청색", "Prodromal": "전구기=노랑/주황", "PD": "PD=주황/빨강"}.get(model_result.get("pred_label"), "클래스별 팔레트")
+    palette_label = {"Control": "정상=청색", "Prodromal": "전구기=노랑/주황", "PD": "PD=빨강"}.get(model_result.get("pred_label"), "클래스별 팔레트")
     focus_badge = (
         f"{roi_label} · {focus.get('sides_visible_label', '표시 없음')} · {palette_label} · ROI 내 색상 {focus.get('roi_cam_coverage_percent', 0):g}% · "
         f"좌 {focus.get('left_roi_coverage_percent', 0):g}% / 우 {focus.get('right_roi_coverage_percent', 0):g}% · "
@@ -362,7 +348,7 @@ def xai_report(
         # 그렇게 표기 - 앙상블 아티팩트가 없는 환경(Cloud 등)에서는 CNN 단독으로
         # 자동 폴백되므로, 그 경우 라벨도 실제 그대로 "3D-CNN(Variant3)"로 남아야 함
         # (실제로 안 도는 걸 하는 것처럼 표기하면 허위 표기가 되기 때문).
-        model_label = "3D-CNN(Variant3) + 3D-ResNet + CCA(동료 J) + WOA + M3d-CAM" if is_ensemble else "3D-CNN(Variant3) + M3d-CAM"
+        model_label = "3D-CNN(Variant3) + 3D-ResNet + CCA + WOA + M3d-CAM" if is_ensemble else "3D-CNN(Variant3) + M3d-CAM"
         status_class = "model-connected"
         status_text = "모델 연결됨 · 실제 추론 결과"
         status_note = "연구 재현 프로토타입으로, 논문 목표 정확도(93.41%)에 아직 못 미칩니다. 임상 진단 결과가 아닙니다."
@@ -609,7 +595,7 @@ st.markdown('''<style>
 .tri-view{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(260px,1fr);grid-template-rows:1fr 1fr;min-height:500px;background:#01070e}.tri-view figure{margin:0;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}.tri-view figure:first-child{grid-row:1/3;border-right:1px solid #21374f}.tri-view figure:nth-child(2){border-bottom:1px solid #21374f}.tri-view figcaption{position:absolute;top:9px;left:10px;background:#061426cc;padding:4px 7px;border-radius:3px;font-size:10px;z-index:2}.tri-view img{width:100%;height:100%;max-height:540px;object-fit:contain;image-rendering:auto;transform-origin:center center;transition:transform .18s ease}.tri-view figure:nth-child(n+2) img{max-height:250px}.qc-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.qc{padding:11px;border:1px solid #1c3853;background:#071729;border-radius:6px}.qc small{display:block;color:#7f95ad;font-size:9px}.qc b{font-size:12px}.qc.ok b{color:#3bd6ae}.demo{padding:8px 12px;background:#3b2a08;border:1px solid #8a6718;border-radius:5px;color:#ffd76a;font-size:10px;margin-bottom:9px}
 .prob{margin:10px 0}.prob>div{display:flex;justify-content:space-between;font-size:10px;margin-bottom:5px}.prob i,.rbar i{display:block;height:6px;background:#1c2c40;border-radius:20px;overflow:hidden}.prob em,.rbar em{display:block;height:100%;border-radius:20px}.reason{padding:10px;border:1px solid #263d57;border-radius:5px;color:#b8c7d8;font-size:10px;line-height:1.65}.finding{padding:13px;background:#061426;font-size:14px;line-height:1.6}.warning{padding:12px;background:#2a1017;border-top:1px solid #66232e;color:#ffd3d7;font-size:11px}.warning b{color:#ffe000}
 .report{background:#fff;color:#111827;border-radius:8px;overflow:hidden;border:1px solid #b9cce3}.report>header{min-height:150px;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:10px 30px;background:linear-gradient(100deg,#03143c,#001c4f);color:#fff;font-size:27px;font-weight:800;border-bottom:4px solid #238cff}.report header b{color:#2f83ff}.report header span{font-weight:400}.report header img{width:125px;height:125px;max-height:none;object-fit:contain;border-radius:10px;flex:0 0 auto}.report main{padding:20px}.report article{border:1px solid #bfd0e3;border-radius:7px;padding:16px;margin-bottom:14px}.report article h3{margin:0 0 12px;color:#082a66;font-size:19px;line-height:1.35}.report h3 small{font-size:12px}.report-top{display:grid;grid-template-columns:1fr 1.1fr;gap:13px}.report-top article{margin:0}.report dl{display:grid;grid-template-columns:40% 60%;margin:0;font-size:14px;line-height:1.5}.report dt,.report dd{padding:10px;border-bottom:1px dotted #ccd7e4;margin:0}.report dt{font-weight:700;background:#f6f8fb}.report .done{color:#076dde;font-weight:700}.report p{font-size:14px;line-height:1.85;margin:0 0 12px}.report aside{text-align:right;font-size:12px;line-height:1.5}.model-info{border-top:1px solid #d7e1ed;margin-bottom:10px}.model-info>div{display:grid;grid-template-columns:90px 1fr;gap:10px;padding:9px 4px;border-bottom:1px dotted #cbd7e5;font-size:13px;line-height:1.45}.model-info>div>b{color:#173c74}.model-info span{font-weight:600}.model-info span small{display:block;margin-top:3px;color:#56677b;font-size:11px;font-weight:400;line-height:1.5}.model-info .model-demo{color:#a06400}.model-connected{color:#1f6f4f}.compare{display:grid;grid-template-columns:1fr 1fr;gap:12px}.compare figure{margin:0;border:1px solid #c6d5e5;padding:8px;border-radius:6px}.compare figcaption{text-align:center;background:#05265a;color:#fff;border-radius:5px;padding:7px;font-size:13px;font-weight:600}.compare img{width:100%;height:300px;object-fit:contain;background:#02060b}.rbar{display:grid;grid-template-columns:130px 1fr 52px;gap:12px;align-items:center;padding:8px;font-size:14px}.rbar i{background:#edf0f4}.rbar strong{text-align:right;font-size:16px}.narrative{display:flex;gap:16px}.narrative>strong{width:56px;height:56px;display:flex;align-items:center;justify-content:center;border:3px solid #082a66;border-radius:6px;color:#082a66;font-size:21px;flex:0 0 56px}.narrative ul{font-size:15px;line-height:1.85;margin:0;padding-left:21px}.report footer{border-top:2px solid #0b2d68;padding:12px 10px;display:flex;justify-content:space-between;font-size:13px;line-height:1.5}
-[data-testid="stFileUploader"]{width:100%;min-width:0;background:#071729;border:1px dashed #3779ba;border-radius:7px;padding:3px;color:#eaf4ff!important;overflow:hidden}[data-testid="stFileUploader"] section{width:100%;min-width:0;padding:7px 5px!important;background:#071729!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:7px!important}[data-testid="stFileUploader"] *{color:#dcecff!important;word-break:keep-all!important;overflow-wrap:normal!important}[data-testid="stFileUploader"] button{width:100%!important;min-width:0!important;max-width:100%!important;margin:0!important;padding:8px 3px!important;background:#12345b!important;border:1px solid #357abb!important;color:#fff!important;overflow:hidden!important}[data-testid="stFileUploader"] button p{width:100%;font-size:0!important;white-space:normal!important;word-break:keep-all!important;overflow-wrap:normal!important}[data-testid="stFileUploader"] button p::after{content:"DICOM 폴더 선택";font-size:10px!important;line-height:1.35;color:#fff!important;word-break:keep-all!important;overflow-wrap:normal!important}[data-testid="stFileUploader"] small,[data-testid="stFileUploader"] span:has(+small),[data-testid="stFileUploaderDropzoneInstructions"] small,[data-testid="stFileUploader"] [data-testid="stFileUploaderFileErrorMessage"]{display:none!important}[data-testid="stFileUploaderDropzoneInstructions"]{width:100%;min-width:0;text-align:center}[data-testid="stFileUploaderDropzoneInstructions"] span{color:#dcecff!important;opacity:1!important;font-size:10px!important;white-space:normal!important;word-break:keep-all!important;overflow-wrap:normal!important}[data-testid="stWidgetLabel"],[data-testid="stWidgetLabel"] p{color:#dcecff!important;opacity:1!important;white-space:normal!important;word-break:keep-all!important;overflow-wrap:normal!important}.stButton button,.stDownloadButton button{width:100%;padding-left:6px!important;padding-right:6px!important;background:#0d315d;border:1px solid #2478c8;color:#eaf5ff!important}.stButton button p,.stDownloadButton button p{color:#eaf5ff!important;font-size:11px!important;white-space:normal!important;word-break:keep-all!important;overflow-wrap:normal!important}.stButton button[kind="primary"]{background:linear-gradient(90deg,#1265d0,#218cff);font-weight:700}[data-testid="stSegmentedControl"]{background:#061426;border:1px solid #1c3856;border-radius:8px;padding:4px}[data-testid="stSegmentedControl"] label,[data-testid="stSegmentedControl"] p{color:#d9e9fa!important;opacity:1!important;word-break:keep-all!important;overflow-wrap:normal!important}[data-testid="stAlert"] *{color:#dcecff!important}[data-testid="stProgress"] p,[data-testid="stStatusWidget"] *{color:#dcecff!important}.status{text-align:right;color:#34d8ad;font-size:9px;margin:8px}.status.idle{color:#8195ac}.status.ready{color:#58b0ff}.status.demo{color:#ffd76a}.status.error{color:#ff7783}
+[data-testid="stFileUploader"]{width:100%;min-width:0;background:#071729;border:1px dashed #3779ba;border-radius:7px;padding:3px;color:#eaf4ff!important;overflow:hidden}[data-testid="stFileUploader"] section{width:100%;min-width:0;padding:7px 5px!important;background:#071729!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:7px!important}[data-testid="stFileUploader"] *{color:#dcecff!important;word-break:keep-all!important;overflow-wrap:normal!important}[data-testid="stFileUploader"] button{width:100%!important;min-width:0!important;max-width:100%!important;margin:0!important;padding:8px 3px!important;background:#12345b!important;border:1px solid #357abb!important;color:#fff!important;overflow:hidden!important;position:relative!important;font-size:0!important;line-height:0!important}[data-testid="stFileUploader"] button *{font-size:0!important;line-height:0!important}[data-testid="stFileUploader"] button::after{content:"DICOM 폴더 업로드";display:block;font-size:11px!important;line-height:1.35!important;color:#fff!important;word-break:keep-all!important;overflow-wrap:normal!important}[data-testid="stFileUploader"] [data-testid="stFileUploaderFileErrorMessage"]{display:none!important}[data-testid="stFileUploaderDropzoneInstructions"]{width:100%;min-width:0;text-align:center;min-height:34px!important}[data-testid="stFileUploaderDropzoneInstructions"] *{font-size:0!important;line-height:0!important}[data-testid="stFileUploaderDropzoneInstructions"]::after{content:"이 영역에 DICOM 폴더를 끌어다 놓으세요 (파일당 최대 200MB)";display:block;font-size:10px!important;line-height:1.4!important;color:#dcecff!important;word-break:keep-all!important;overflow-wrap:normal!important;white-space:normal!important}[data-testid="stWidgetLabel"],[data-testid="stWidgetLabel"] p{color:#dcecff!important;opacity:1!important;white-space:normal!important;word-break:keep-all!important;overflow-wrap:normal!important}.stButton button,.stDownloadButton button{width:100%;padding-left:6px!important;padding-right:6px!important;background:#0d315d;border:1px solid #2478c8;color:#eaf5ff!important}.stButton button p,.stDownloadButton button p{color:#eaf5ff!important;font-size:11px!important;white-space:normal!important;word-break:keep-all!important;overflow-wrap:normal!important}.stButton button[kind="primary"]{background:linear-gradient(90deg,#1265d0,#218cff);font-weight:700}[data-testid="stSegmentedControl"]{background:#061426;border:1px solid #1c3856;border-radius:8px;padding:4px}[data-testid="stSegmentedControl"] label,[data-testid="stSegmentedControl"] p{color:#d9e9fa!important;opacity:1!important;word-break:keep-all!important;overflow-wrap:normal!important}[data-testid="stAlert"] *{color:#dcecff!important}[data-testid="stProgress"] p,[data-testid="stStatusWidget"] *{color:#dcecff!important}.status{text-align:right;color:#34d8ad;font-size:9px;margin:8px}.status.idle{color:#8195ac}.status.ready{color:#58b0ff}.status.demo{color:#ffd76a}.status.error{color:#ff7783}
 .st-key-reset_mri_view{display:flex;justify-content:flex-end;align-items:flex-end;width:100%}.st-key-reset_mri_view button{width:84px!important;height:84px!important;min-width:84px!important;min-height:84px!important;padding:8px!important;border-radius:10px!important}.st-key-reset_mri_view button p{line-height:1.45!important;text-align:center!important}
 .topnav a{display:flex;align-items:center;border-bottom:3px solid transparent;color:#edf5ff;text-decoration:none;font-weight:650}.topnav a:hover{color:#75baff}.topnav a.active{border-color:var(--blue);color:#fff}.demo-notice{padding:10px 14px;margin-bottom:10px;border:1px solid #70561b;border-radius:7px;background:#2b210b;color:#ffd978;font-size:12px}.patient-list{display:flex;flex-direction:column;gap:8px}.patient-card{display:block;padding:11px;border:1px solid #1c3550;border-radius:7px;background:#071526;color:#edf5ff;text-decoration:none;transition:border-color .15s ease,background .15s ease,transform .15s ease}.patient-card:hover{border-color:#278fff;background:#0b223d;transform:translateY(-1px)}.patient-card.selected{border-color:#278fff;background:#0c294b;box-shadow:0 0 0 1px #278fff inset}.patient-card>div{display:flex;justify-content:space-between;gap:8px}.patient-card b{font-size:13px}.patient-card span,.patient-card small{color:#8195ac;font-size:10px}.patient-card small{display:block;margin-top:4px}.patient-card em{display:block;margin-top:8px;color:#6fbcff;font-size:11px;font-style:normal}.patient-profile{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.patient-profile>div{padding:12px;border:1px solid #1b3550;border-radius:6px;background:#071526}.patient-profile small{display:block;margin-bottom:5px;color:#8195ac;font-size:10px}.patient-profile b{font-size:13px}.patient-condition{color:#63b7ff}.history-table{overflow-x:auto}.history-table table{width:100%;border-collapse:collapse;font-size:12px}.history-table th{text-align:left;padding:9px;background:#102640;color:#8eb4da}.history-table td{padding:11px 9px;border-bottom:1px solid #1d334a;color:#d8e5f2}.history-link{display:inline-block;margin:2px 5px 2px 0;padding:5px 7px;border:1px solid #2389e8;border-radius:5px;background:#0b3158;color:#8dccff!important;text-decoration:none;white-space:nowrap;font-size:10px;font-weight:700}.history-link:hover{background:#124b82;color:#fff!important}.history-link.report-link{border-color:#7563df;background:#28225a;color:#c5bcff!important}.history-link.report-link:hover{background:#3c3480;color:#fff!important}.clinical-note{font-size:12px;line-height:1.75}.clinical-note>b{color:#63b7ff}.clinical-note p{color:#c1cfdd}.clinical-note small{color:#71869c}.management-actions>div{padding:9px 0;border-bottom:1px solid #1d334a}.management-actions b,.management-actions span{display:block;font-size:11px}.management-actions span{margin-top:4px;color:#91a6ba}.management-actions .ok-text{color:#34d8ad}
 .viewer-guide{margin:2px 0 8px;padding:8px 11px;border-left:3px solid #278fff;background:#07182a;color:#a9bdd2;font-size:11px}[data-testid="stSlider"]{padding:6px 10px 2px;border:1px solid #193550;border-radius:7px;background:#07172a}[data-testid="stSlider"] [data-testid="stWidgetLabel"] p{font-size:15px!important;font-weight:600!important;color:#dcecff!important}
@@ -734,7 +720,7 @@ with center:
                     st.error(f"실제 전처리 실패: {exc}")
                     st.exception(exc)
                     st.stop()
-                progress.progress(94, text="AI 모델 추론(Variant3 + M3d-CAM)")
+                progress.progress(94, text="AI 모델 추론")
             elif Path(local_status.script).is_file():
                 st.error(f"실제 전처리 환경이 아직 완성되지 않았습니다. {local_status.message}")
                 st.stop()
@@ -830,43 +816,6 @@ with center:
                 st.info("Streamlit Cloud 경량 전처리 결과입니다. 로컬 실행 시 BRAINTENSOR의 BET·ANTsPy/PD25 정합·Min-Max·56³ 전체 파이프라인을 사용합니다.")
         elif view == ai_tab_label:
             if model_connected and model_result:
-                if model_result.get("is_ensemble"):
-                    # [2026-07-28 추가] 4개 모델 앙상블이 실제로 돌았을 때만 이렇게 표기.
-                    banner_text = (
-                        "✓ 4개 모델 앙상블(3D-CNN Variant3 + 3D-ResNet + CCA(동료 J 구현) + WOA) 추론 결과입니다. "
-                        "다만 WOA 특징선택 적용 후 정확도가 CCA 단독보다 오히려 낮아진 것으로 실측 확인됐고(43.48% vs 50.00%), "
-                        "논문 목표치(93.41%)에도 크게 못 미치는 연구 프로토타입이라 실제 진단 결과로 사용할 수 없습니다."
-                    )
-                else:
-                    banner_text = (
-                        f"✓ 실제 학습된 모델(Variant3, 체크포인트 test accuracy "
-                        f"{round((model_result.get('test_accuracy') or 0) * 100, 1)}%) 추론 결과입니다. "
-                        "다만 이 프로젝트의 논문 재현 정확도가 아직 논문 목표치(93.41%)에 크게 못 미치는 "
-                        "연구 프로토타입이라, 실제 진단 결과로 사용할 수 없습니다."
-                    )
-                st.markdown(
-                    f'<div class="demo" style="background:#e6f2ee;color:#1f4f3d;border-color:#2f6f5e">{banner_text}</div>',
-                    unsafe_allow_html=True,
-                )
-                # [2026-07-28 추가] 예측 클래스 하나의 확률만 보여주던 걸 정상/전구기/
-                # 파킨슨병 3개 확률 다 보여주도록 변경 - 데모 화면(probability())과
-                # 동일한 다크테마 바 스타일 재사용(report_bar는 흰 배경 XAI 보고서용이라
-                # 이 어두운 패널에서는 대비가 안 맞음).
-                st.markdown(
-                    f'<section class="panel"><div class="head"><span>▤</span>AI 진단 확률 요약</div><div class="pad">'
-                    f"{probability('정상', model_result['normal'], '#1a9d79')}"
-                    f"{probability('전구기', model_result['prodromal'], '#e5a315')}"
-                    f"{probability('파킨슨병', model_result['pd'], '#ff334b')}"
-                    f'</div></section>',
-                    unsafe_allow_html=True,
-                )
-                st.markdown(
-                    '<div class="viewer-guide">AI 추론은 최종 전처리된 56×56×56 영상으로 수행하고, '
-                    '색상 CAM은 Min-Max 정규화가 끝난 직후이면서 리사이즈하기 전의 고해상도 영상에 맞춘 뒤, 흑질 ROI 내부만 표시합니다. '
-                    '슬라이더로 축상면/관상면/시상면 위치와 확대 배율을 조절할 수 있습니다.</div>',
-                    unsafe_allow_html=True,
-                )
-                st.markdown('<div class="viewer-guide"><b>시각화 단계:</b> DICOM→NIfTI → 뇌 추출/정합(로컬 전체 전처리) → <b>Min-Max 정규화</b> → CAM 좌표 정렬 → <b>흑질 ROI 밖 제거</b> → 색상 시각화</div>', unsafe_allow_html=True)
                 st.markdown(interactive_cam_viewer(model_result), unsafe_allow_html=True)
                 if model_result.get("projection_warning"):
                     st.warning(model_result["projection_warning"])
@@ -877,6 +826,21 @@ with center:
                     f'· 실제 모델 추론 결과(체크포인트: {model_result["checkpoint"]})</div></section>',
                     unsafe_allow_html=True,
                 )
+                # [2026-07-29 이동] 슬라이더/이미지 위에 쌓여있던 3개의 시각화 설명
+                # 박스를 화면 제일 아래로 옮기고 제목을 붙임 - 사용자가 결과부터
+                # 바로 보고, 궁금할 때만 아래에서 방법을 확인하도록 함.
+                guide_content = (
+                    'AI 추론은 최종 전처리된 56×56×56 영상으로 수행하고, '
+                    '색상 CAM은 Min-Max 정규화가 끝난 직후이면서 리사이즈하기 전의 고해상도 영상에 맞춘 뒤, 흑질 ROI 내부만 표시합니다. '
+                    '슬라이더로 축상면/관상면/시상면 위치와 확대 배율을 조절할 수 있습니다.<br><br>'
+                    '<b>시각화 단계:</b> DICOM→NIfTI → 뇌 추출/정합(로컬 전체 전처리) → <b>Min-Max 정규화</b> → CAM 좌표 정렬 → <b>흑질 ROI 밖 제거</b> → 색상 시각화'
+                    f'<br><br><b>AI 양측 흑질 ROI 기여도 시각화</b> <span style="opacity:.72">({CAM_UI_VERSION})</span><br>'
+                    'AI 추론은 전체 56³ MRI로 수행하지만, 화면의 색상 CAM은 <b>양측 흑질 ROI 내부로만 제한</b>합니다. '
+                    '해부학적 흑질 마스크 파일이 있으면 해당 마스크를 사용하고, 없으면 정규화 영상에서 계산한 '
+                    '<b>보수적인 추정 중뇌 ROI</b>를 사용합니다. 관상면·시상면은 voxel spacing을 반영해 펼쳐 표시합니다. '
+                    '<b>색상은 병변 분할이 아니라 ROI 내부의 모델 판단 기여도입니다.</b>'
+                )
+                panel("시각화 방법 안내", f'<div class="viewer-guide">{guide_content}</div>', "◈")
             else:
                 st.markdown('<div class="demo">⚠ 모델 학습 완료 전 디자인 확인용 시연 결과입니다. 실제 진단 결과가 아닙니다.</div>', unsafe_allow_html=True)
                 inference_error = st.session_state.get("model_inference_error")
@@ -971,15 +935,29 @@ with info:
             st.write("")
             panel("AI 모델 상태", '<div class="reason"><b>현재 상태</b><br>모델 연결 전 시연용 결과<br><br><b>예정 모델</b><br>3D-CNN + 3D-ResNet<br>다중 시점 어텐션</div>', "▣")
         else:
-            report_status = (
-                '<div class="reason"><b>보고서 생성 완료</b><br><br>'
-                '✓ 환자 및 검사 정보<br>'
-                '✓ XAI 시각화<br>'
-                '✓ 진단 확률 요약<br>'
-                '✓ 핵심 판독 요약<br><br>'
-                '<b>주의</b><br>현재 AI 결과는 시연용이며 전문의 검토 전 최종 판독문으로 사용할 수 없습니다.</div>'
-            )
-            panel("XAI 보고서 상태", report_status, "▤")
+            # [2026-07-29 이동] AI 진단 확률 요약을 가운데 AI 분석 탭에서 오른쪽
+            # 정보 패널로 옮김 - AI 분석/XAI 보고서 두 화면 모두에서 계속 보이도록.
+            info_model_connected = st.session_state.get("model_connected", False)
+            info_model_result = st.session_state.get("model_result")
+            info_ai_tab_label = "AI 분석" if info_model_connected else "AI 분석 (시연용)"
+            if active_view in (info_ai_tab_label, "XAI 보고서") and info_model_connected and info_model_result:
+                probs = (
+                    probability("정상", info_model_result["normal"], "#1a9d79")
+                    + probability("전구기", info_model_result["prodromal"], "#e5a315")
+                    + probability("파킨슨병", info_model_result["pd"], "#ff334b")
+                )
+                panel("AI 진단 확률 요약", probs, "▤")
+                st.write("")
+            if active_view == "XAI 보고서":
+                report_status = (
+                    '<div class="reason"><b>보고서 생성 완료</b><br><br>'
+                    '✓ 환자 및 검사 정보<br>'
+                    '✓ XAI 시각화<br>'
+                    '✓ 진단 확률 요약<br>'
+                    '✓ 핵심 판독 요약<br><br>'
+                    '<b>주의</b><br>현재 AI 결과는 시연용이며 전문의 검토 전 최종 판독문으로 사용할 수 없습니다.</div>'
+                )
+                panel("XAI 보고서 상태", report_status, "▤")
     else:
         panel("검사 대기", '<div class="reason">DICOM 폴더를 선택하고 분석을 시작하면 현재 화면에 맞는 정보가 표시됩니다.</div>', "◉")
     if history_result_active:

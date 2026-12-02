@@ -226,7 +226,7 @@ def run_ensemble_inference(
         "pred_label": pred_label,
         "pred_label_kr": CLASS_LABEL_KR.get(pred_label, pred_label),
         "finding": FINDING_TEMPLATES.get(pred_label, FINDING_TEMPLATES["PD"]),
-        "checkpoint": f"CNN({cnn_result['checkpoint']}) + ResNet(resnet3d_20260722_170643_acc54.3.pt) + CCA(J) + WOA",
+        "checkpoint": f"CNN({cnn_result['checkpoint']}) + ResNet(resnet3d_20260722_170643_acc54.3.pt) + CCA + WOA",
         "is_ensemble": True,
     })
     return result
