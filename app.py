@@ -350,7 +350,7 @@ def xai_report(
     logo = data_url(ASSETS / "logo.png")
     heatmap = heatmap_src or data_url(ASSETS / "sample_t2_mri.png")
     full_pipeline = prep.get("pipeline_mode") == "local_full"
-    pipeline_name = "BRAINTENSOR ref21order_v1" if full_pipeline else "PACScan 배포용 경량 전처리"
+    pipeline_name = "BRAINTENSOR ref21order_v1" if full_pipeline else "ParkinsLens 배포용 경량 전처리"
     pipeline_steps = (
         "DICOM→NIfTI · FSL BET · ANTsPy/PD25 정합 · Min-Max · 56³"
         if full_pipeline
@@ -384,7 +384,7 @@ def xai_report(
         <div><b>모델</b><span>{model_label}<small>다중 시점 어텐션 · M3d-CAM 설명 시각화</small></span></div>
         <div><b>현재 상태</b><span class="{status_class}">{status_text}<small>{status_note}</small></span></div>
       </div>
-      <aside>AI 보조 시스템: ParkinsLens / PACScan v{APP_VERSION}</aside></article></div>
+      <aside>AI 보조 시스템: ParkinsLens v{APP_VERSION}</aside></article></div>
       <article class="visual"><h3>▥ XAI 시각화 <small>(M3d-CAM)</small></h3><div class="compare"><figure><figcaption>원본 MRI (T2)</figcaption><img src="{original_src}"></figure><figure><figcaption>{heatmap_caption}</figcaption><img src="{heatmap}"></figure></div></article>
       <article><h3>▤ AI 진단 확률 요약</h3>{report_bar('정상', result.normal, '#1556c0')}{report_bar('전구기', result.prodromal, '#ff8c00')}{report_bar('파킨슨병 의심', result.pd, '#e91d2b')}</article>
       <article class="narrative"><strong>AI</strong><div><h3>{narrative_label}</h3><ul><li>{result.finding}</li><li>파킨슨병 의심 확률이 {result.pd}%로 분석되었습니다.</li><li>임상 증상 및 추가 검사와 종합하여 전문의가 최종 판단해야 합니다.</li></ul></div></article>
@@ -585,7 +585,7 @@ def render_patient_management() -> None:
     with note_col:
         panel("최근 임상 메모", f'<div class="clinical-note"><b>{patient["last_exam"]}</b><p>{patient["note"]}</p><small>담당 의료진 · 시연 계정</small></div>', "▧")
         st.write("")
-        panel("MRI 분석 관리", '<div class="management-actions"><div><b>최근 상태</b><span>검사 이력 확인</span></div><div><b>보고서</b><span>XAI 보고서 시연</span></div><div><b>연동 상태</b><span class="ok-text">● PACScan 준비 완료</span></div></div>', "◈")
+        panel("MRI 분석 관리", '<div class="management-actions"><div><b>최근 상태</b><span>검사 이력 확인</span></div><div><b>보고서</b><span>XAI 보고서 시연</span></div><div><b>연동 상태</b><span class="ok-text">● ParkinsLens 준비 완료</span></div></div>', "◈")
 
 
 def sync_selected_patient_query() -> None:
@@ -673,7 +673,7 @@ with nav:
     st.markdown('<div class="hint">예시는 ZIP 압축을 푼 뒤 폴더를 업로드하세요.</div>', unsafe_allow_html=True)
     local_status = runtime_status()
     mode_label = "실제 로컬 전처리" if local_status.ready else "클라우드 경량 전처리"
-    st.markdown(f'<div class="reason"><b>실행 모드</b><br>{mode_label}<br><small>PACScan v{APP_VERSION}</small></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="reason"><b>실행 모드</b><br>{mode_label}<br><small>ParkinsLens v{APP_VERSION}</small></div>', unsafe_allow_html=True)
 
 file_items = [(file.name, file.getvalue()) for file in uploaded_files] if uploaded_files else []
 folder_scan = inspect_dicom_folder(file_items) if file_items else None

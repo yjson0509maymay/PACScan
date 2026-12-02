@@ -100,7 +100,7 @@ def generate_xai_pdf(
         topMargin=14 * mm,
         bottomMargin=15 * mm,
         title=f"ParkinsLens XAI 판독 결과 - {patient_id}",
-        author="ParkinsLens PACScan",
+        author="ParkinsLens",
     )
     styles = getSampleStyleSheet()
     normal = ParagraphStyle(
@@ -176,7 +176,7 @@ def generate_xai_pdf(
         )
     )
     full_pipeline = prep.get("pipeline_mode") == "local_full"
-    pipeline_name = "BRAINTENSOR ref21order_v1" if full_pipeline else "PACScan 배포용 전처리"
+    pipeline_name = "BRAINTENSOR ref21order_v1" if full_pipeline else "ParkinsLens 배포용 전처리"
     if model_connected and is_ensemble:
         summary_text = (
             "본 보고서는 전처리 결과와 4개 모델 앙상블(3D-CNN Variant3 + 3D-ResNet + CCA(동료 J 구현) + WOA)의 "
@@ -302,7 +302,7 @@ def generate_xai_pdf(
         Table(
             [
                 [Paragraph(f"<b>생성일시</b>　{generated_at}", normal), Paragraph("담당 전문의 서명　________________", right)],
-                [Paragraph(f"ParkinsLens / PACScan v{app_version}", small), Paragraph("AI 보조 결과 - 임상 진단용 아님", right)],
+                [Paragraph(f"ParkinsLens v{app_version}", small), Paragraph("AI 보조 결과 - 임상 진단용 아님", right)],
             ],
             colWidths=[88 * mm, 88 * mm],
             style=[

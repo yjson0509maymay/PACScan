@@ -13,7 +13,7 @@ if (-not (Test-Path -LiteralPath $braintensorPath)) {
     git clone https://github.com/yjson0509maymay/BRAINTENSOR.git $braintensorPath
 }
 
-$pipelineScript = Join-Path $braintensorPath "01_Preprocessing\스크립트\preparing_ref21order_v1.py"
+$pipelineScript = Join-Path $braintensorPath "01_Preprocessing\scripts\preparing_ref21order_v1.py"
 if (-not (Test-Path -LiteralPath $pipelineScript)) {
     throw "BRAINTENSOR 전처리 스크립트를 찾을 수 없습니다: $pipelineScript"
 }

@@ -1,7 +1,7 @@
 """Cloud-safe NIfTI preprocessing adapted from BRAINTENSOR.
 
 Source workflow:
-BRAINTENSOR/01_Preprocessing/스크립트/preparing_ref21order_v2.py
+BRAINTENSOR/01_Preprocessing/scripts/preparing_ref21order_v2.py
 
 The research pipeline uses FSL BET, ANTs N4, and MNI registration. Those native
 tools are not available on Streamlit Community Cloud, so this adapter executes

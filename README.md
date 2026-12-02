@@ -1,9 +1,10 @@
-# NeuroLens Streamlit UI prototype
+# ParkinsLens Streamlit UI prototype
 
-첨부된 NeuroLens 대시보드 시안을 기반으로 만든 프론트엔드 프로토타입입니다.
+초기 NeuroLens 대시보드 시안을 기반으로 만든 프론트엔드 프로토타입이며,
+현재는 ParkinsLens로 브랜딩을 통일했습니다. 배포: https://parkinslens.streamlit.app/
 
 ```powershell
-cd E:\해커톤\neurolens_streamlit
+cd PACScan
 python -m pip install -r requirements.txt
 streamlit run app.py
 ```

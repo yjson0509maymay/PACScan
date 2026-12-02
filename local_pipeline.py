@@ -22,7 +22,7 @@ from preprocessing_adapter import preprocess_nifti
 
 APP_VERSION = "1.7.0"
 PIPELINE_VERSION = "ref21order_v1"
-SCRIPT_RELATIVE_PATH = Path("01_Preprocessing") / "스크립트" / "preparing_ref21order_v1.py"
+SCRIPT_RELATIVE_PATH = Path("01_Preprocessing") / "scripts" / "preparing_ref21order_v1.py"
 DEFAULT_SCRIPT = Path(r"E:\해커톤\BRAINTENSOR") / SCRIPT_RELATIVE_PATH
 DEFAULT_ATLAS = Path(r"E:\ppmi_dti\derivatives\templates\templates\pd25_20170213\PD25-T1MPRAGE-template-1mm.nii.gz")
 DEFAULT_WSL_DISTRO = "Ubuntu-24.04"
